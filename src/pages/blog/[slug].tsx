@@ -1,3 +1,6 @@
+import Image from "next/image";
+import { loadBlog } from "@/lib/blog-server";
+import { SITE_URL, jsonLd, excerptFromContent } from "@/lib/seo";
 // pages/blog/[slug].tsx
 
 import type { GetServerSideProps, GetServerSidePropsContext } from "next";
@@ -130,123 +133,6 @@ function formatDate(date?: string) {
   } catch {
     return "";
   }
-}
-
-function getApiBaseUrl() {
-  const apiBaseUrl = process.env.API_BASE_URL?.trim();
-
-  if (!apiBaseUrl) {
-    throw new Error("Missing API_BASE_URL environment variable.");
-  }
-
-  return apiBaseUrl.replace(/\/$/, "");
-}
-
-function normalizeBlogPayload(payload: any): BlogData | null {
-  const blog =
-    payload?.data?.blog ||
-    payload?.data ||
-    payload?.blog ||
-    payload?.result ||
-    payload;
-
-  if (!blog || typeof blog !== "object") {
-    return null;
-  }
-
-  if (!blog.title || !blog.slug) {
-    return null;
-  }
-
-  return blog as BlogData;
-}
-
-function sleep(milliseconds: number) {
-  return new Promise((resolve) => setTimeout(resolve, milliseconds));
-}
-
-function shouldRetryStatus(status: number) {
-  return (
-    status === 408 ||
-    status === 425 ||
-    status === 429 ||
-    status === 500 ||
-    status === 502 ||
-    status === 503 ||
-    status === 504
-  );
-}
-
-async function fetchBlogFromApi(slug: string): Promise<BlogData | null> {
-  const apiBaseUrl = getApiBaseUrl();
-  const requestUrl = `${apiBaseUrl}/api/blogs/${encodeURIComponent(slug)}`;
-
-  const maxAttempts = 2;
-  const timeoutMs = 25000;
-
-  let lastError: unknown;
-
-  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    const controller = new AbortController();
-
-    const timeout = setTimeout(() => {
-      controller.abort();
-    }, timeoutMs);
-
-    try {
-      const response = await fetch(requestUrl, {
-        method: "GET",
-        headers: {
-          Accept: "application/json",
-        },
-        signal: controller.signal,
-        cache: "no-store",
-      });
-
-      if (response.status === 404) {
-        return null;
-      }
-
-      if (!response.ok) {
-        const errorText = await response.text().catch(() => "");
-
-        const error = new Error(
-          `Blog API failed with status ${response.status}. ${errorText}`,
-        );
-
-        if (!shouldRetryStatus(response.status) || attempt === maxAttempts) {
-          throw error;
-        }
-
-        lastError = error;
-        await sleep(700 * attempt);
-        continue;
-      }
-
-      const payload = await response.json();
-      const blog = normalizeBlogPayload(payload);
-
-      if (!blog) {
-        throw new Error("Blog API returned an invalid blog response.");
-      }
-
-      return blog;
-    } catch (error) {
-      lastError = error;
-
-      if (attempt === maxAttempts) {
-        break;
-      }
-
-      await sleep(700 * attempt);
-    } finally {
-      clearTimeout(timeout);
-    }
-  }
-
-  throw lastError instanceof Error
-    ? lastError
-    : new Error("Unable to load blog from API.");
 }
 
 export default function BlogPage({
@@ -385,7 +271,7 @@ export default function BlogPage({
             name="description"
             content="This blog page is temporarily unavailable."
           />
-          <meta name="robots" content="noindex, nofollow" />
+          <meta name="robots" content="noindex, nofollow" key="robots" />
           <meta name="viewport" content="width=device-width, initial-scale=1" />
           <link rel="canonical" href={canonicalUrl} />
           <link rel="icon" href="/predien.png" />
@@ -427,14 +313,15 @@ export default function BlogPage({
   const pageDescription =
     data.meta?.description ||
     data.excerpt ||
+    excerptFromContent(data.description) ||
     `Read ${data.title} on Predien.`;
 
   const imageUrl = makeAbsoluteUrl(data.image, siteOrigin);
-  const formattedDate = formatDate(data.date);
+  const formattedDate = formatDate(data.date || data.createdAt);
 
   const articleSchema = {
     "@context": "https://schema.org",
-    "@type": "Article",
+    "@type": "BlogPosting",
     headline: data.title,
     description: pageDescription,
     image: [imageUrl],
@@ -465,12 +352,15 @@ export default function BlogPage({
 
         <meta name="description" content={pageDescription} />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta name="robots" content="index, follow, max-image-preview:large" />
+        <meta name="robots" content="index, follow, max-image-preview:large" key="robots" />
 
         <link rel="icon" href="/predien.png" />
         <link rel="canonical" href={canonicalUrl} />
 
         <meta property="og:type" content="article" />
+        {(data.date || data.createdAt) && <meta property="article:published_time" content={data.date || data.createdAt} />}
+        {data.updatedAt && <meta property="article:modified_time" content={data.updatedAt} />}
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd({ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "Home", item: siteOrigin }, { "@type": "ListItem", position: 2, name: "Blog", item: `${siteOrigin}/blog` }, { "@type": "ListItem", position: 3, name: data.title, item: canonicalUrl }] }) }} />
         <meta property="og:title" content={pageTitle} />
         <meta property="og:description" content={pageDescription} />
         <meta property="og:url" content={canonicalUrl} />
@@ -484,7 +374,7 @@ export default function BlogPage({
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
-            __html: JSON.stringify(articleSchema),
+            __html: jsonLd(articleSchema),
           }}
         />
       </Head>
@@ -586,12 +476,8 @@ export default function BlogPage({
 
               {data.image && (
                 <div className="mb-16 mt-12 overflow-hidden rounded-[40px] border border-slate-100 shadow-2xl dark:border-slate-900">
-                  <img
-                    src={imageUrl}
-                    alt={data.title}
-                    className="h-auto w-full object-cover"
-                    loading="eager"
-                  />
+                  <Image src={data.image!} alt={data.title} width={1200} height={675}
+                    sizes="(max-width: 1024px) 100vw, 850px" className="h-auto w-full object-cover" />
                 </div>
               )}
 
@@ -694,14 +580,12 @@ export const getServerSideProps: GetServerSideProps<BlogPageProps> = async (
     };
   }
 
-  const siteUrl = (
-    process.env.NEXT_PUBLIC_SITE_URL || "https://predien.vercel.app"
-  ).replace(/\/$/, "");
+  const siteUrl = SITE_URL;
 
   const canonicalUrl = `${siteUrl}/blog/${encodeURIComponent(slug)}`;
 
   try {
-    const data = await fetchBlogFromApi(slug);
+    const data = await loadBlog(slug);
 
     if (!data) {
       return {
@@ -731,7 +615,7 @@ export const getServerSideProps: GetServerSideProps<BlogPageProps> = async (
       "private, no-store, no-cache, max-age=0, must-revalidate",
     );
 
-    // Keep 200 so your React fallback page renders instead of a blank proxy error.
+    context.res.statusCode = 503;
     return {
       props: {
         data: null,

@@ -1,12 +1,7 @@
-// pages/sitemap.xml.ts
-
-import { blogItems } from "@/components/Blog/blogSample";
-import { jobs } from "@/components/Career/JobList";
-import axios from "axios";
 import { GetServerSideProps } from "next";
 import { SitemapStream, streamToPromise } from "sitemap";
-
-const API_URL = process.env.NODE_ENV==="production" ? "https://predien.vercel.app" : "http://localhost:3000"
+import { createRepository } from "@/lib/repository.cjs";
+import { SITE_URL } from "@/lib/seo";
 
 interface PageInfo {
   url: string;
@@ -16,9 +11,12 @@ interface PageInfo {
 
 // Define your static pages here
 const pages: PageInfo[] = [
+  { url: "/services", changefreq: "monthly", priority: 0.9 },
+  { url: "/product", changefreq: "weekly", priority: 0.8 },
   { url: "/", changefreq: "daily", priority: 1.0 },
+  { url: "/blog/category", changefreq: "weekly", priority: 0.7 },
   { url: "/blog", changefreq: "daily", priority: 1.0 },
-  { url: "/career", changefreq: "daily", priority: 1.0 },
+  { url: "/job", changefreq: "daily", priority: 1.0 },
   { url: "/contact", changefreq: "weekly", priority: 0.7 },
   { url: "/services/custom-software-development", changefreq: "daily", priority: 1.0 },
   { url: "/services/mobile-application-development", changefreq: "daily", priority: 1.0  },
@@ -35,59 +33,27 @@ const pages: PageInfo[] = [
 
 export const getServerSideProps: GetServerSideProps = async ({ res }) => {
   try {
-    // Fetch blog data from the API
-    const blogsResponse = await axios.get(`${API_URL}/api/blogs/`);
-    const blogs = blogsResponse.data.map((item: { slug: string }) => ({
-      url: `/blog/${item.slug}`,
-      changefreq: "daily",
-      priority: 1.0,
+    const sources = [
+      { entity: "Blog", route: "blog" }, { entity: "Job", route: "job" },
+      { entity: "Project", route: "projects" }, { entity: "Product", route: "product" },
+      { entity: "Topic", route: "blog/category" },
+    ];
+    const results = await Promise.allSettled(sources.map(async ({ entity, route }) => {
+      const items = await createRepository(entity).list();
+      return items.filter((item: any) => item.slug).map((item: any) => ({
+        url: `/${route}/${encodeURIComponent(item.slug)}`,
+        lastmod: item.updatedAt || item.date || item.post_date || undefined,
+        changefreq: "weekly", priority: 0.7,
+      }));
     }));
+    const dynamicPages = results.flatMap(result => result.status === "fulfilled" ? result.value : []);
+    const BASE_URL = SITE_URL;
 
-    // Fetch job data from the API
-    const jobsResponse = await axios.get(`${API_URL}/api/jobs`);
-    const jobList = jobsResponse.data.map((job: { slug: string }) => ({
-      url: `/career/${job.slug}`,
-      changefreq: "daily",
-      priority: 1.0,
-    }));
-
-    const projectsResponse = await axios.get(`${API_URL}/api/projects`);
-    const projectsList = projectsResponse.data.map((job: { slug: string }) => ({
-      url: `/projects/${job.slug}`,
-      changefreq: "daily",
-      priority: 1.0,
-    }));
-
-    const productResponse = await axios.get(`${API_URL}/api/products`);
-    const productList = productResponse.data.map((job: { slug: string }) => ({
-      url: `/products/${job.slug}`,
-      changefreq: "daily",
-      priority: 1.0,
-    }));
-
-    const reviewResponse = await axios.get(`${API_URL}/api/reviews`);
-    const reviewList = reviewResponse.data.map((job: { slug: string }) => ({
-      url: `/reviews/${job.slug}`,
-      changefreq: "daily",
-      priority: 1.0,
-    }));
-
-
-    // const categoryResponse = await axios.get(`${API_URL}/api/topics`)
-    // const categoryList = await
-
-    const BASE_URL = 'https://predien.vercel.app'
-    
     const sitemap = new SitemapStream({ hostname: BASE_URL });
 
     // Push each page to the sitemap stream
     pages.forEach((page) => sitemap.write(page));
-    blogs.forEach((blog:any) => sitemap.write(blog))
-    jobList.forEach((job:any) => sitemap.write(job))
-    projectsList.forEach((project:any) => sitemap.write(project))
-    productList.forEach((product:any) => sitemap.write(product))
-    reviewList.forEach((review:any) => sitemap.write(review))
-
+    dynamicPages.forEach((page) => sitemap.write(page));
 
     sitemap.end();
 
@@ -96,12 +62,21 @@ export const getServerSideProps: GetServerSideProps = async ({ res }) => {
 
     // Set the response type to XML
     res.setHeader("Content-Type", "application/xml");
+    res.setHeader("Cache-Control", results.every((result) => result.status === "fulfilled")
+      ? "public, s-maxage=3600, stale-while-revalidate=86400" : "public, s-maxage=60");
     res.write(sitemapXML);
     res.end();
 
     return { props: {} }; // We don't need to pass props here
 
   } catch {
+    const sitemap = new SitemapStream({ hostname: SITE_URL });
+    pages.forEach((page) => sitemap.write(page));
+    sitemap.end();
+    const xml = await streamToPromise(sitemap);
+    res.setHeader("Content-Type", "application/xml");
+    res.setHeader("Cache-Control", "public, s-maxage=60");
+    res.end(xml);
     return { props: {} };
   }
 };

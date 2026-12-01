@@ -1,38 +1,23 @@
 import NextAuth, { NextAuthOptions } from "next-auth";
-import GoogleProvider from "next-auth/providers/google";
 import CredentialsProvider from "next-auth/providers/credentials";
+import { getPool } from "@/lib/postgres.cjs";
+import { verifyPassword } from "@/lib/admin-auth.cjs";
 
 export const authOptions: NextAuthOptions = {
-  // Configure authentication providers
-  providers: [
-
-    CredentialsProvider({
-      name: "Credentials",
-      credentials: {
-        email: { label: "Email", type: "email" },
-        password: { label: "Password", type: "password" }
-      },
-      async authorize(credentials) {
-        // Mock user lookup
-        const user = { id: "1", name: "saad", email: "saad@gmail.com" };
-        
-        // Add your logic to verify password against database here
-        if (credentials?.email === user.email && credentials?.password === "1731") {
-          return user;
-        }
-        return null;
-      }
-    }),
-  ],
-  session: {
-    strategy: "jwt",
-  },
-  
+  providers: [CredentialsProvider({
+    name: "Admin credentials",
+    credentials: { email: { label: "Email or username", type: "text" }, password: { label: "Password", type: "password" } },
+    async authorize(credentials) {
+      if (!credentials?.email || !credentials.password || credentials.password.length > 256) return null;
+      const identifier = credentials.email.trim().toLowerCase();
+      const { rows } = await getPool().query("SELECT id, username, email, password_hash FROM admins WHERE username = $1 OR email = $1 LIMIT 1", [identifier]);
+      const admin = rows[0];
+      if (!admin || !verifyPassword(credentials.password, admin.password_hash)) return null;
+      return { id: String(admin.id), name: admin.username, email: admin.email };
+    },
+  })],
+  session: { strategy: "jwt", maxAge: 8 * 60 * 60 },
   secret: process.env.NEXTAUTH_SECRET,
-
-  pages: {
-    signIn: '/admin/login',
-},
+  pages: { signIn: "/admin/login" },
 };
-
 export default NextAuth(authOptions);

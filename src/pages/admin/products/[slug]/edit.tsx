@@ -1,3 +1,4 @@
+import { Skeleton } from "@/components/ui/skeleton";
 import React from "react";
 // 1. Changed import from 'next/navigation' to 'next/router'
 import { useRouter } from "next/router";
@@ -81,7 +82,7 @@ function Edit() {
             submitBtnName="Update"
           />
         ) : (
-          <p>Loading...</p>
+          <div role="status" aria-label="Loading form" className="space-y-5"><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" /><Skeleton className="h-48 w-full" /></div>
         )}
       </div>
     </AdminLayout>

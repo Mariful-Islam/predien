@@ -3,52 +3,57 @@ import "@/styles/globals.css";
 import type { AppProps } from "next/app";
 import "aos/dist/aos.css";
 import { useEffect } from "react";
-import AOS from "aos";
+
 import Head from "next/head";
 import ScrollToTop from "@/components/common/scrollToTop";
 import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
-import { Roboto } from "next/font/google";
 import Script from "next/script";
+import { useRouter } from "next/router";
+import { MotionConfig } from "framer-motion";
 import { SessionProvider } from "next-auth/react";
 import { TopicProvider } from "@/context/TopicContext";
+import { SITE_URL } from "@/lib/seo";
 import { KeywordProvider } from "@/context/KeywordContext";
-
-const roboto = Roboto({
-  subsets: ["latin"],
-  weight: ["400", "500", "700", "900"],
-  variable: "--font-roboto",
-});
 
 export default function App({
   Component,
   pageProps: { session, ...pageProps },
 }: AppProps) {
+  const { pathname } = useRouter();
+  const privatePage = pathname.startsWith("/admin") || pathname.includes("/create") || pathname.startsWith("/job/apply") || pathname === "/404";
+
   useEffect(() => {
-    AOS.init({
-      duration: 1000,
-      once: true,
-      easing: "ease-in-out",
+    let active = true;
+    void import("aos").then(({ default: AOS }) => {
+      if (!active) return;
+      AOS.init({
+        duration: 1000,
+        once: true,
+        easing: "ease-in-out",
+        disable: () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+      });
+      AOS.refresh();
     });
-    // Refresh AOS to ensure animations work on client-side transitions
-    AOS.refresh();
+    return () => { active = false; };
   }, []);
 
-  const BASE_URL = "https://predien.vercel.app";
 
   const structuredData = {
     "@context": "https://schema.org",
     "@type": "WebSite",
     name: "Predien",
-    url: "https://predien.vercel.app/",
-    mainEntityOfPage: "https://predien.vercel.app/",
+    url: `${SITE_URL}/`,
+    mainEntityOfPage: `${SITE_URL}/`,
   };
 
   return (
     // Apply the variable and the className to the wrapper
-    <main className={`${roboto.variable} font-sans`} >
+    <div className="font-sans" >
+      <a href="#main-content" className="skip-link">Skip to content</a>
       <Head>
         <title>Predien | Software development agency</title>
+        {privatePage && <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons" />}
         <meta name="viewport" content="width=device-width, initial-scale=1" />
 
         {/* Verification & Adsense Config */}
@@ -56,7 +61,7 @@ export default function App({
         <meta name="google-adsense-account" content="ca-pub-9169170789711891" />
 
         {/* Global Meta Tags (Static) */}
-        <meta name="robots" content="index, follow" />
+        <meta name="robots" content={privatePage ? "noindex, nofollow" : "index, follow"} key="robots" />
         <meta name="author" content="Md Marful Islam" />
         <meta property="og:site_name" content="Predien" />
         <meta property="al:ios:app_name" content="Predien" />
@@ -73,12 +78,17 @@ export default function App({
 
         {/* Use a standard script tag for AdSense to avoid the data-nscript error */}
       </Head>
+      {!privatePage && <><Script src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9169170789711891" strategy="lazyOnload" crossOrigin="anonymous" />
+      <Script src="https://www.googletagmanager.com/gtag/js?id=G-4EW3H102VV" strategy="lazyOnload" />
+      <Script id="google-analytics" strategy="lazyOnload">{`window.dataLayer = window.dataLayer || []; function gtag(){dataLayer.push(arguments);} gtag('js', new Date()); gtag('config', 'G-4EW3H102VV');`}</Script></>}
       <ThemeProvider>
         <SessionProvider session={session}>
           <TopicProvider>
             <KeywordProvider>
-              <div className={roboto.className}>
-                <Component {...pageProps} />
+              <div className="font-sans">
+                <MotionConfig reducedMotion="user">
+                  <div id="main-content" tabIndex={-1}><Component {...pageProps} /></div>
+                </MotionConfig>
                 <ScrollToTop />
                 <ToastContainer position="bottom-right" />
               </div>
@@ -86,6 +96,6 @@ export default function App({
           </TopicProvider>
         </SessionProvider>
       </ThemeProvider>
-    </main>
+    </div>
   );
 }

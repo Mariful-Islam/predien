@@ -1,12 +1,15 @@
-import connectToDatabase from "../../../lib/mongodb";
+import { getServerSession } from "next-auth/next";
+import { authOptions } from "../auth/[...nextauth]";
 import Blog from "../../../models/Blog";
 
 export default async function handler(req, res) {
+    if (!["GET", "HEAD", "OPTIONS"].includes(req.method) && !(await getServerSession(req, res, authOptions))) {
+      return res.status(401).json({ message: "Administrator sign-in required" });
+    }
     const {slug} = req.query
     if (req.method === 'GET') {
       try {
-        await connectToDatabase();
-        const blogs = await Blog.findOne({slug: slug}).populate('topic'); // Populate the topic field with its title
+        const blogs = await Blog.get({slug: slug}, { populateTopic: true }); // Populate the topic field with its title
 
         return res.status(200).json(blogs);
       } catch (error) {
@@ -14,12 +17,7 @@ export default async function handler(req, res) {
       }
     }else if (req.method === 'PUT') {
       try {
-        await connectToDatabase();
-        const updatedBlog = await Blog.findOneAndUpdate(
-          { slug: slug },
-          { $set: req.body },  // Update the fields with the new data from the request body
-          { new: true } // Return the updated document
-        );
+        const updatedBlog = await Blog.update({ slug: slug }, req.body);
   
         if (!updatedBlog) {
           return res.status(404).json({ message: 'Blog not found' });
@@ -31,8 +29,7 @@ export default async function handler(req, res) {
       }
     } else if (req.method === 'DELETE') {
       try {
-        await connectToDatabase();
-        const blogs = await Blog.deleteOne({slug: slug});
+        const blogs = await Blog.remove({slug: slug});
 
         return res.status(200).json(blogs);
       } catch (error) {

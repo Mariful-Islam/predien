@@ -1,20 +1,16 @@
-import { env } from "process";
+import { SITE_URL } from "@/lib/seo";
+import type { NextApiRequest, NextApiResponse } from "next";
 
-// pages/api/robots.js
-export default function handler(req:any, res:any) {
-    res.setHeader('Content-Type', 'text/plain');
-
-    const BASE_URL = 'https://predien.vercel.app' 
-  
-    // You can modify the content dynamically based on conditions
-    const robotsTxt = `
-      User-agent: *
-
-  
-      # Sitemap location
-      Sitemap: ${BASE_URL}/sitemap.xml/
-    `;
-  
-    res.status(200).send(robotsTxt);
-  }
-  
+export default function handler(_req: NextApiRequest, res: NextApiResponse) {
+  res.setHeader("Content-Type", "text/plain; charset=utf-8");
+  res.setHeader("Cache-Control", "public, max-age=3600");
+  res.status(200).send(`User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /api/
+Disallow: /blog/create
+Disallow: /job/create
+Disallow: /job/apply
+Sitemap: ${SITE_URL}/sitemap.xml
+`);
+}

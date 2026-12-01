@@ -20,13 +20,15 @@ function Header() {
       setIsScrolled(window.scrollY > threshold);
     };
 
-    window.addEventListener("scroll", handleScroll);
+    handleScroll();
+    window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
   }, [pathname]);
 
   const [activeSubmenu, setActiveSubmenu] = useState<number | null>(null);
 
   useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
     if (isOpenMobileMenu) {
       document.body.style.overflow = "hidden";
     } else {
@@ -36,8 +38,20 @@ function Header() {
     if (!isOpenMobileMenu) {
       setActiveSubmenu(null);
     }
+    return () => { document.body.style.overflow = previousOverflow; };
   }, [isOpenMobileMenu]);
 
+
+  useEffect(() => {
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsOpenMobileMenu(false);
+        setActiveIndex(null);
+      }
+    };
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, []);
 
   // 2. Add this state to track which submenu is currently expanded (by its index)
 
@@ -52,9 +66,9 @@ function Header() {
       <div className="max-w-7xl mx-auto px-6 sm:px-12 flex justify-between items-center">
         {/* Logo */}
         <Link href="/" className="relative z-[210]">
-          <h1 className="text-2xl font-black tracking-tighter text-slate-950 dark:text-white">
+          <span className="text-2xl font-black tracking-tighter text-slate-950 dark:text-white">
             predien<span className="text-blue-500">.</span>
-          </h1>
+          </span>
         </Link>
 
         {/* Desktop Navigation */}
@@ -69,9 +83,12 @@ function Header() {
                   className="relative"
                   onMouseEnter={() => setActiveIndex(index)}
                   onMouseLeave={() => setActiveIndex(null)}
+                  onFocus={() => setActiveIndex(index)}
+                  onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setActiveIndex(null); }}
                 >
                   <Link
                     href={item.link}
+                    aria-current={isActive ? "page" : undefined}
                     className={`relative px-4 py-2 flex gap-1.5 items-center text-sm font-bold transition-colors duration-300 group ${
                       isScrolled
                         ? "text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white"
@@ -159,6 +176,9 @@ function Header() {
 
           {/* Mobile Toggle */}
           <button
+            aria-label={isOpenMobileMenu ? "Close navigation" : "Open navigation"}
+            aria-expanded={isOpenMobileMenu}
+            aria-controls="mobile-navigation"
             className="lg:hidden p-2 rounded-xl transition-colors hover:bg-slate-100 dark:hover:bg-slate-800 z-[210]"
             onClick={() => setIsOpenMobileMenu(!isOpenMobileMenu)}
           >
@@ -181,7 +201,7 @@ function Header() {
             exit={{ opacity: 0, y: -20 }}
             className="fixed inset-0 z-[200] bg-white dark:bg-slate-950 p-8 pt-24 flex flex-col overflow-y-auto"
           >
-            <nav className="flex flex-col gap-4">
+            <nav id="mobile-navigation" aria-label="Mobile navigation" className="flex flex-col gap-4">
               {NavItems.map((item, index) => {
                 const hasSubmenu = item.subItems && item.subItems.length > 0;
                 const isExpanded = activeSubmenu === index;
@@ -194,6 +214,7 @@ function Header() {
                     {hasSubmenu ? (
                       // Accordion Trigger for Submenu
                       <button
+                        aria-expanded={isExpanded}
                         onClick={() =>
                           setActiveSubmenu(isExpanded ? null : index)
                         }
@@ -239,6 +260,7 @@ function Header() {
                           opacity: isExpanded ? 1 : 0,
                         }}
                         transition={{ duration: 0.25, ease: "easeInOut" }}
+                        inert={!isExpanded}
                         className="overflow-hidden flex flex-col gap-3 pl-4"
                       >
                         {/* Optional: Include a "View All [Category]" link if the parent item itself has a main page */}
@@ -253,10 +275,10 @@ function Header() {
                         {item.subItems.map((subItem, subIndex) => (
                           <Link
                             key={subIndex}
-                            href={subItem.link}
+                            href={`/services/${subItem.link}`}
                             onClick={() => setIsOpenMobileMenu(false)}
                             className={`text-xl font-semibold transition-colors ${
-                              pathname === subItem.link
+                              pathname === `/services/${subItem.link}`
                                 ? "text-blue-600"
                                 : "text-slate-600 dark:text-slate-400"
                             }`}

@@ -41,3 +41,5 @@ yarn-error.log*
 next-env.d.ts
 
 /uploads/
+# Commit configuration names, never local credentials.
+!.env.example

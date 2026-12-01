@@ -19,19 +19,24 @@ interface ThemeProviderProps {
 export const ThemeProvider = ({ children }: ThemeProviderProps) => {
   const [theme, setTheme] = useState<Theme>("light");
 
+  const [ready, setReady] = useState(false);
+
   useEffect(() => {
-    // Get the theme from localStorage or default to "light"
-    const savedTheme = localStorage.getItem("theme") as Theme;
-    if (savedTheme) {
-      setTheme(savedTheme);
-    }
+    try {
+      const saved = localStorage.getItem("theme");
+      setTheme(saved === "dark" || saved === "light" ? saved :
+        window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    } catch { /* Storage may be unavailable in private browsing. */ }
+    setReady(true);
   }, []);
 
   useEffect(() => {
-    // Save the theme to localStorage and apply the theme to the body
-    localStorage.setItem("theme", theme);
-    document.body.className = theme;
-  }, [theme]);
+    if (!ready) return;
+    document.body.classList.toggle("dark", theme === "dark");
+    document.body.classList.toggle("light", theme === "light");
+    document.documentElement.style.colorScheme = theme;
+    try { localStorage.setItem("theme", theme); } catch { /* Optional persistence. */ }
+  }, [theme, ready]);
 
   const toggleTheme = () => {
     setTheme((prevTheme) => (prevTheme === "light" ? "dark" : "light"));

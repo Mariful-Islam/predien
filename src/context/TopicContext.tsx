@@ -1,3 +1,4 @@
+import { useRouter } from "next/router";
 import { createContext, useContext, useState, ReactNode, useEffect } from 'react';
 
 
@@ -16,6 +17,8 @@ type TopicProviderProps = {
 };
 
 export const TopicProvider = ({ children }: TopicProviderProps) => {
+  const { pathname } = useRouter();
+  const needsData = pathname.startsWith("/admin/blogs") || pathname === "/blog/create";
   const [selectedTopic, setSelectedTopic] = useState<TopicContextType | null>(null);
   const [topics, setTopics] = useState<any[]>([]);
 
@@ -31,8 +34,8 @@ export const TopicProvider = ({ children }: TopicProviderProps) => {
 
 
   useEffect(() => {
-    fetchTopics();
-  }, []); 
+    if (needsData) fetchTopics();
+  }, [needsData]);
 
 
   

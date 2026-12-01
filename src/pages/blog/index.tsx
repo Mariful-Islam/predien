@@ -1,3 +1,5 @@
+import { loadBlogListing } from "@/lib/blog-server";
+import { SITE_URL, jsonLd } from "@/lib/seo";
 import React, { useMemo } from "react";
 import { motion } from "framer-motion";
 import Image, { StaticImageData } from "next/image";
@@ -70,7 +72,7 @@ function cleanUrl(url: string) {
 }
 
 function makeAbsoluteUrl(url: string | undefined, siteOrigin: string) {
-  if (!url) return `${siteOrigin}/blog-og.jpg`;
+  if (!url) return `${siteOrigin}${blogHero.src}`;
 
   if (url.startsWith("http://") || url.startsWith("https://")) {
     return url;
@@ -129,7 +131,7 @@ function BlogCard({ item, index }: { item: BlogItem; index: number }) {
 
   return (
     <motion.article
-      initial={{ opacity: 0, y: 18 }}
+      initial={false}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "-80px" }}
       transition={{
@@ -147,7 +149,7 @@ function BlogCard({ item, index }: { item: BlogItem; index: number }) {
           <Image
             src={getBlogImage(item)}
             alt={item.title}
-            fill={typeof getBlogImage(item) === "string"}
+            fill
             sizes="(max-width: 768px) 100vw, (max-width: 1200px) 33vw, 25vw"
             className="object-cover transition-transform duration-700 group-hover:scale-105"
           />
@@ -222,11 +224,12 @@ export default function Blog({
     }
   }, [canonicalUrl]);
 
-  const ogImage = makeAbsoluteUrl("/blog-og.jpg", siteOrigin);
+  const ogImage = makeAbsoluteUrl(blogHero.src, siteOrigin);
 
   const websiteSchema = {
     "@context": "https://schema.org",
     "@type": "Blog",
+    blogPost: posts.map(post => ({ "@type": "BlogPosting", headline: post.title, url: `${siteOrigin}/blog/${encodeURIComponent(post.slug)}` })),
     name: "Predien Engineering Journal",
     description: PAGE_DESCRIPTION,
     url: canonicalUrl,
@@ -251,7 +254,7 @@ export default function Blog({
         <meta name="description" content={PAGE_DESCRIPTION} />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
 
-        {unavailable && <meta name="robots" content="noindex, nofollow" />}
+        {unavailable && <meta name="robots" content="noindex, nofollow" key="robots" />}
 
         <meta property="og:type" content="website" />
         <meta property="og:title" content={PAGE_TITLE} />
@@ -267,7 +270,7 @@ export default function Blog({
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
-            __html: JSON.stringify(websiteSchema),
+            __html: jsonLd(websiteSchema),
           }}
         />
       </Head>
@@ -282,14 +285,14 @@ export default function Blog({
         <div className="relative z-10 mx-auto w-full max-w-[1400px] px-6 md:px-8">
           <div className="grid grid-cols-1 items-center gap-14 lg:grid-cols-12">
             <motion.div
-              initial={{ opacity: 0, x: -28 }}
+              initial={false}
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
               className="space-y-8 lg:col-span-7"
             >
               <AnchorHeadingPage text="The Engineering Journal" />
 
-              <HeadingPage firstText="Digital" secondText="Dialogue." />
+              <h1 className="!text-5xl !font-semibold tracking-tight md:!text-7xl">Software development<br /><span className="text-blue-600">insights & guides.</span></h1>
 
               <SubHeadingPage text="Deep dives into software architecture, minimalist design, scalable automation, and smarter digital product systems." />
 
@@ -341,7 +344,7 @@ export default function Blog({
             </motion.div>
 
             <motion.div
-              initial={{ opacity: 0, scale: 0.97 }}
+              initial={false}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: 0.8, delay: 0.15 }}
               className="relative hidden lg:col-span-5 lg:block"
@@ -491,144 +494,15 @@ export default function Blog({
   );
 }
 
-async function fetchJsonWithTimeout(url: string, timeout = 8000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeout);
-
+export async function getServerSideProps({ res, query }: GetServerSidePropsContext) {
+  const canonicalUrl = `${SITE_URL}/blog`;
   try {
-    const res = await fetch(url, {
-      headers: {
-        Accept: "application/json",
-      },
-      signal: controller.signal,
-    });
-
-    const contentType = res.headers.get("content-type") || "";
-
-    if (!contentType.includes("application/json")) {
-      throw new Error(`Invalid JSON response from ${url}`);
-    }
-
-    const json = await res.json();
-
-    if (!res.ok) {
-      throw new Error(`API failed: ${res.status}`);
-    }
-
-    return json;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function fetchFromPossibleUrls(paths: string[], baseUrls: string[]) {
-  let lastError: unknown = null;
-
-  for (const baseUrl of baseUrls) {
-    for (const path of paths) {
-      try {
-        const finalUrl = `${cleanUrl(baseUrl)}${path}`;
-        const json = await fetchJsonWithTimeout(finalUrl);
-
-        return json;
-      } catch (error) {
-        lastError = error;
-      }
-    }
-  }
-
-  throw lastError;
-}
-
-export async function getServerSideProps(context: GetServerSidePropsContext) {
-  const { req, res, query } = context;
-
-  const forwardedHost = getHeaderValue(req.headers["x-forwarded-host"]);
-  const host = forwardedHost || req.headers.host || "localhost:3000";
-
-  const forwardedProto = getHeaderValue(req.headers["x-forwarded-proto"]);
-  const protocol =
-    forwardedProto ||
-    (process.env.NODE_ENV === "production" ? "https" : "http");
-
-  const requestBaseUrl = `${protocol}://${host}`;
-
-  const siteUrl = cleanUrl(
-    process.env.NEXT_PUBLIC_SITE_URL || requestBaseUrl,
-  );
-
-  const apiBaseUrl = cleanUrl(process.env.API_BASE_URL || requestBaseUrl);
-
-  const possibleBaseUrls = Array.from(
-    new Set([
-      apiBaseUrl,
-      requestBaseUrl,
-      process.env.NEXT_PUBLIC_SITE_URL
-        ? cleanUrl(process.env.NEXT_PUBLIC_SITE_URL)
-        : "",
-    ].filter(Boolean)),
-  );
-
-  const canonicalUrl = `${siteUrl}/blog`;
-
-  const topic = typeof query.topic === "string" ? query.topic : "";
-
-  try {
-    const blogPaths = topic
-      ? [`/api/blogs?topic=${encodeURIComponent(topic)}`, "/api/blogs"]
-      : ["/api/blogs"];
-
-    const [blogsResponse, topicsResponse] = await Promise.allSettled([
-      fetchFromPossibleUrls(blogPaths, possibleBaseUrls),
-      fetchFromPossibleUrls(["/api/topics", "/api/topic"], possibleBaseUrls),
-    ]);
-
-    const blogs =
-      blogsResponse.status === "fulfilled"
-        ? removeDuplicatePosts(normalizeArray(blogsResponse.value))
-        : [];
-
-    const topics =
-      topicsResponse.status === "fulfilled"
-        ? normalizeArray(topicsResponse.value)
-        : [];
-
-    if (blogsResponse.status === "rejected") {
-      res.statusCode = 503;
-
-      return {
-        props: {
-          data: [],
-          topicsData: topics,
-          canonicalUrl,
-          unavailable: true,
-        },
-      };
-    }
-
-    res.setHeader(
-      "Cache-Control",
-      "public, s-maxage=60, stale-while-revalidate=600",
-    );
-
-    return {
-      props: {
-        data: blogs,
-        topicsData: topics,
-        canonicalUrl,
-        unavailable: false,
-      },
-    };
+    const { posts, topics } = await loadBlogListing(typeof query.topic === "string" ? query.topic : undefined);
+    res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=600");
+    return { props: { data: posts, topicsData: topics, canonicalUrl, unavailable: false } };
   } catch {
     res.statusCode = 503;
-
-    return {
-      props: {
-        data: [],
-        topicsData: [],
-        canonicalUrl,
-        unavailable: true,
-      },
-    };
+    res.setHeader("Cache-Control", "private, no-store");
+    return { props: { data: [], topicsData: [], canonicalUrl, unavailable: true } };
   }
 }

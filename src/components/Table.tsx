@@ -1,3 +1,5 @@
+import { Skeleton } from "@/components/ui/skeleton";
+import { Input } from "@/components/ui/input";
 import React, { useEffect, useMemo, useState } from "react";
 
 export interface ColumnsProps {
@@ -97,9 +99,7 @@ const Table = ({
 
   if (loading || !data) {
     return (
-      <div className="flex min-h-40 w-full items-center justify-center">
-        <div className="spinner" />
-      </div>
+      <div role="status" aria-label="Loading content" className="space-y-4 rounded-xl border border-stone-200 bg-white p-6"><span className="sr-only">Loading content…</span>{[0, 1, 2, 3, 4].map(i => <Skeleton key={i} className="h-12 w-full" />)}</div>
     );
   }
 
@@ -107,7 +107,8 @@ const Table = ({
     <div className="w-full min-w-0 overflow-hidden rounded-md bg-white text-sm dark:bg-black">
       {searchable && (
         <div className="border-b border-slate-200 px-4 py-3 dark:border-slate-600">
-          <input
+          <Input
+            aria-label={searchPlaceholder}
             type="search"
             value={searchTerm}
             onChange={(event) => handleSearch(event.target.value)}

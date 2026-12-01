@@ -7,14 +7,7 @@
 
 
 
-h1, h2, h3, h4, h5, h6 {
-  font: revert;
-  font-size: revert;
-  font-weight: revert;
-  font-style: revert;
-  
 
-}
 
 .line-clamp-2 {
   display: -webkit-box;
@@ -61,3 +54,28 @@ blockquote {
       transform: rotate(360deg);
     }
   }
+html { scroll-padding-top: 6rem; }
+:focus-visible { outline: 3px solid #2563eb; outline-offset: 4px; }
+.skip-link { position: fixed; top: 1rem; left: 1rem; z-index: 300; transform: translateY(-200%); padding: .75rem 1rem; background: #1d4ed8; color: white; border-radius: .5rem; }
+.skip-link:focus { transform: translateY(0); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+  [data-aos] { opacity: 1 !important; transform: none !important; }
+}
+
+/* Studio workspace: warm paper, ink, and a restrained botanical accent. */
+.admin-ui { color-scheme: light; font-family: Arial, Helvetica, sans-serif; }
+.admin-ui h1, .admin-ui h2, .admin-ui h3 { font-size: revert-layer; font-weight: revert-layer; }
+.admin-ui table { border: 0; color: #57534e; background: white; }
+.admin-ui thead { background: #eeede7; }
+.admin-ui th { color: #78716c; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; padding: 18px 22px; border-color: #e7e5df; }
+.admin-ui td { padding: 22px; border-color: #e7e5df; max-width: 340px; white-space: normal; }
+.admin-ui tbody tr { border-color: #eeede7; }
+.admin-ui tbody tr:hover { background: #fafaf7; }
+.admin-ui td:first-child { color: #292524; font-weight: 500; }
+.admin-ui input:not([type=checkbox]):not([type=radio]), .admin-ui textarea, .admin-ui select { background: white; color: #292524; border: 1px solid #dedbd3; border-radius: 8px; padding: 12px 14px; }
+.admin-ui input:focus, .admin-ui textarea:focus, .admin-ui select:focus { outline-color: #87976c; }
+.admin-ui label { color: #44403c; }
+.admin-ui [role=dialog] { color-scheme: light; }
+
+.home-secondary > section { content-visibility: auto; contain-intrinsic-size: auto 700px; }

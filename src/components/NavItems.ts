@@ -7,8 +7,8 @@ export const NavItems = [
     },
     {
         id: 2,
-        name: 'Service',
-        link: '',
+        name: 'Services',
+        link: '/services',
         subItems: [
             {
                 id: 5,

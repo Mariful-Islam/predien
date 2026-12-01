@@ -1,12 +1,11 @@
-import connectToDatabase from "../../../lib/mongodb";
+import { getServerSession } from "next-auth/next";
+import { authOptions } from "../auth/[...nextauth]";
 import Keyword from "../../../models/Keyword";
 
-function escapeRegex(value = "") {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 export default async function handler(req, res) {
-  await connectToDatabase();
+    if (!["GET", "HEAD", "OPTIONS"].includes(req.method) && !(await getServerSession(req, res, authOptions))) {
+      return res.status(401).json({ message: "Administrator sign-in required" });
+    }
 
   if (req.method === "GET") {
     try {
@@ -29,26 +28,16 @@ export default async function handler(req, res) {
 
       const sortOrder = order === "asc" ? 1 : -1;
 
-      const filter = {};
-
-      if (search.trim()) {
-        const searchRegex = new RegExp(escapeRegex(search.trim()), "i");
-
-        filter.$or = [
-          { keyword: searchRegex },
-          { name: searchRegex },
-          { title: searchRegex },
-        ];
-      }
-
+      const searchText = typeof search === "string" ? search.trim() : "";
       const [keywords, totalKeywords] = await Promise.all([
-        Keyword.find(filter)
-          .sort({ [safeSortBy]: sortOrder })
-          .skip(skip)
-          .limit(pageLimit)
-          .lean(),
-
-        Keyword.countDocuments(filter),
+        Keyword.list({}, {
+          search: searchText,
+          sortBy: safeSortBy === "keyword" ? "name" : safeSortBy,
+          order: sortOrder === 1 ? "asc" : "desc",
+          offset: skip,
+          limit: pageLimit,
+        }),
+        Keyword.count(searchText),
       ]);
 
       const totalPages = Math.ceil(totalKeywords / pageLimit);

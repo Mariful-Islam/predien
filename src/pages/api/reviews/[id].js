@@ -1,16 +1,19 @@
-import connectToDatabase from "../../../lib/mongodb";
+import { getServerSession } from "next-auth/next";
+import { authOptions } from "../auth/[...nextauth]";
 import Review from "../../../models/Review";
 
 
 
 export default async function handler(req, res) {
+    if (!["GET", "HEAD", "OPTIONS"].includes(req.method) && !(await getServerSession(req, res, authOptions))) {
+      return res.status(401).json({ message: "Administrator sign-in required" });
+    }
     const {id} = req.query
 
     console.log(id)
     if (req.method === 'GET') {
       try {
-        await connectToDatabase();
-        const reviews = await Review.findById(id);
+        const reviews = await Review.get({ _id: id });
 
         return res.status(200).json(reviews);
       } catch (error) {
@@ -18,12 +21,7 @@ export default async function handler(req, res) {
       }
     }else if (req.method === 'PUT') {
       try {
-        await connectToDatabase();
-        const updatedreview = await Review.findOneAndUpdate(
-          { _id: id },
-          { $set: req.body },  // Update the fields with the new data from the request body
-          { new: true } // Return the updated document
-        );
+        const updatedreview = await Review.update({ _id: id }, req.body);
   
         if (!updatedreview) {
           return res.status(404).json({ message: 'review not found' });
@@ -35,8 +33,7 @@ export default async function handler(req, res) {
       }
     } else if (req.method === 'DELETE') {
       try {
-        await connectToDatabase();
-        const reviews = await Review.deleteOne({_id: id});
+        const reviews = await Review.remove({_id: id});
 
         return res.status(200).json(reviews);
       } catch (error) {

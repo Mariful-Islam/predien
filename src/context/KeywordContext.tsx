@@ -1,3 +1,4 @@
+import { useRouter } from "next/router";
 import { createContext, useContext, useState, ReactNode, useEffect, useCallback } from 'react';
 
 type KeywordContextType = {
@@ -22,6 +23,8 @@ type KeywordProviderProps = {
 };
 
 export const KeywordProvider = ({ children }: KeywordProviderProps) => {
+  const { pathname } = useRouter();
+  const needsData = pathname.startsWith("/admin/blogs");
   // Fixed a bug in your original code: selectedKeyword state type should match its usage, not the whole context type
   const [selectedKeyword, setSelectedKeyword] = useState<any | null>(null);
   const [keywords, setKeywords] = useState<any[]>([]);
@@ -58,8 +61,8 @@ export const KeywordProvider = ({ children }: KeywordProviderProps) => {
 
   // Automatically trigger fetch whenever page, limit, or search query changes
   useEffect(() => {
-    fetchKeywords();
-  }, [fetchKeywords]);
+    if (needsData) fetchKeywords();
+  }, [fetchKeywords, needsData]);
 
   // Reset to page 1 whenever a user types a new search query
   useEffect(() => {

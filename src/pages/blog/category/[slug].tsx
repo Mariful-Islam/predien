@@ -1,3 +1,5 @@
+import { loadBlogListing } from "@/lib/blog-server";
+import { SITE_URL, jsonLd } from "@/lib/seo";
 import Footer from "@/components/Footer";
 import Header from "@/components/Header";
 import Head from "next/head";
@@ -211,7 +213,7 @@ function BlogCard({ item, index }: { item: BlogItem; index: number }) {
           <Image
             src={image}
             alt={item.title}
-            fill={typeof image === "string"}
+            fill
             sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 33vw"
             className="object-cover transition-transform duration-700 group-hover:scale-105"
           />
@@ -278,7 +280,7 @@ export default function BlogCategoryPage({
     `Explore ${categoryName} articles, technical guides, software insights, and practical engineering ideas from Predien.`;
 
   const pageTitle = `${categoryName} Articles | Predien Engineering Journal`;
-  const ogImage = makeAbsoluteUrl("/blog-og.jpg", siteOrigin);
+  const ogImage = makeAbsoluteUrl(blogHero.src, siteOrigin);
 
   const collectionSchema = {
     "@context": "https://schema.org",
@@ -337,7 +339,7 @@ export default function BlogCategoryPage({
         <meta name="description" content={categoryDescription} />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
 
-        {unavailable && <meta name="robots" content="noindex, nofollow" />}
+        {unavailable && <meta name="robots" content="noindex, nofollow" key="robots" />}
 
         <meta property="og:type" content="website" />
         <meta property="og:title" content={pageTitle} />
@@ -353,14 +355,14 @@ export default function BlogCategoryPage({
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
-            __html: JSON.stringify(collectionSchema),
+            __html: jsonLd(collectionSchema),
           }}
         />
 
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
-            __html: JSON.stringify(breadcrumbSchema),
+            __html: jsonLd(breadcrumbSchema),
           }}
         />
       </Head>
@@ -548,180 +550,20 @@ export default function BlogCategoryPage({
   );
 }
 
-async function fetchJsonWithTimeout(url: string, timeout = 8000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeout);
-
-  try {
-    const res = await fetch(url, {
-      headers: {
-        Accept: "application/json",
-      },
-      signal: controller.signal,
-    });
-
-    const contentType = res.headers.get("content-type") || "";
-
-    if (!contentType.includes("application/json")) {
-      throw new Error(`Invalid JSON response from ${url}`);
-    }
-
-    const json = await res.json();
-
-    if (!res.ok) {
-      throw new Error(`API failed: ${res.status}`);
-    }
-
-    return json;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function fetchFromPossibleUrls(paths: string[], baseUrls: string[]) {
-  let lastError: unknown = null;
-
-  for (const baseUrl of baseUrls) {
-    for (const path of paths) {
-      try {
-        return await fetchJsonWithTimeout(`${cleanUrl(baseUrl)}${path}`);
-      } catch (error) {
-        lastError = error;
-      }
-    }
-  }
-
-  throw lastError;
-}
-
-async function fetchCategoryBlogs(categorySlug: string, baseUrls: string[]) {
-  try {
-    const directResponse = await fetchFromPossibleUrls(
-      [
-        `/api/blogs?topic=${encodeURIComponent(categorySlug)}`,
-        `/api/blogs?category=${encodeURIComponent(categorySlug)}`,
-        `/api/blogs/category/${encodeURIComponent(categorySlug)}`,
-        `/api/blogs/topic/${encodeURIComponent(categorySlug)}`,
-      ],
-      baseUrls,
-    );
-
-    return removeDuplicatePosts(normalizeArray(directResponse));
-  } catch {
-    const allBlogsResponse = await fetchFromPossibleUrls(["/api/blogs", "/api/blogs/"], baseUrls);
-
-    const allBlogs = normalizeArray(allBlogsResponse);
-
-    return removeDuplicatePosts(
-      allBlogs.filter((post) => blogMatchesCategory(post, categorySlug)),
-    );
-  }
-}
-
-async function fetchCategoryData(categorySlug: string, baseUrls: string[]) {
-  try {
-    const categoryResponse = await fetchFromPossibleUrls(
-      [
-        `/api/topics/${encodeURIComponent(categorySlug)}`,
-        `/api/topic/${encodeURIComponent(categorySlug)}`,
-        `/api/categories/${encodeURIComponent(categorySlug)}`,
-        `/api/category/${encodeURIComponent(categorySlug)}`,
-        `/api/topics?slug=${encodeURIComponent(categorySlug)}`,
-        `/api/categories?slug=${encodeURIComponent(categorySlug)}`,
-      ],
-      baseUrls,
-    );
-
-    const categoryObject = normalizeObject(categoryResponse);
-
-    if (categoryObject?.name) {
-      return {
-        _id: categoryObject._id || categoryObject.id || "",
-        name: categoryObject.name,
-        slug: categoryObject.slug || categorySlug,
-        description: categoryObject.description || "",
-      };
-    }
-  } catch {}
-
-  return {
-    name: titleFromSlug(categorySlug),
-    slug: categorySlug,
-    description: "",
-  };
-}
-
-export async function getServerSideProps(context: GetServerSidePropsContext) {
-  const { params, req, res } = context;
-
+export async function getServerSideProps({ params, res }: GetServerSidePropsContext) {
   const slug = params?.slug;
-
-  if (!slug || typeof slug !== "string") {
-    return {
-      notFound: true,
-    };
-  }
-
-  const forwardedHost = getHeaderValue(req.headers["x-forwarded-host"]);
-  const host = forwardedHost || req.headers.host || "localhost:3000";
-
-  const forwardedProto = getHeaderValue(req.headers["x-forwarded-proto"]);
-  const protocol =
-    forwardedProto ||
-    (process.env.NODE_ENV === "production" ? "https" : "http");
-
-  const requestBaseUrl = `${protocol}://${host}`;
-
-  const siteUrl = cleanUrl(process.env.NEXT_PUBLIC_SITE_URL || requestBaseUrl);
-  const apiBaseUrl = cleanUrl(process.env.API_BASE_URL || requestBaseUrl);
-
-  const possibleBaseUrls = Array.from(
-    new Set(
-      [
-        apiBaseUrl,
-        requestBaseUrl,
-        process.env.NEXT_PUBLIC_SITE_URL
-          ? cleanUrl(process.env.NEXT_PUBLIC_SITE_URL)
-          : "",
-      ].filter(Boolean),
-    ),
-  );
-
-  const canonicalUrl = `${siteUrl}/blog/category/${slug}`;
-
+  if (typeof slug !== "string") return { notFound: true };
+  const canonicalUrl = `${SITE_URL}/blog/category/${encodeURIComponent(slug)}`;
   try {
-    const [blogs, category] = await Promise.all([
-      fetchCategoryBlogs(slug, possibleBaseUrls),
-      fetchCategoryData(slug, possibleBaseUrls),
-    ]);
-
-    res.setHeader(
-      "Cache-Control",
-      "public, s-maxage=60, stale-while-revalidate=600",
-    );
-
-    return {
-      props: {
-        data: blogs,
-        category,
-        canonicalUrl,
-        unavailable: false,
-      },
-    };
+    const { posts, topics } = await loadBlogListing(slug);
+    const topic = topics.find((item: any) => item.slug === slug);
+    if (!topic) return { notFound: true };
+    const category = { name: topic.name, slug: topic.slug, description: topic.short_description || "" };
+    res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=600");
+    return { props: { data: posts, category, canonicalUrl, unavailable: false } };
   } catch {
     res.statusCode = 503;
-
-    return {
-      props: {
-        data: [],
-        category: {
-          name: titleFromSlug(slug),
-          slug,
-          description: "",
-        },
-        canonicalUrl,
-        unavailable: true,
-      },
-    };
+    res.setHeader("Cache-Control", "private, no-store");
+    return { props: { data: [], category: { name: titleFromSlug(slug), slug, description: "" }, canonicalUrl, unavailable: true } };
   }
 }

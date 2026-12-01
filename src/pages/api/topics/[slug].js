@@ -1,13 +1,16 @@
-import connectToDatabase from "../../../lib/mongodb";
+import { getServerSession } from "next-auth/next";
+import { authOptions } from "../auth/[...nextauth]";
 import Topic from "../../../models/Topic";
 
 export default async function handler(req, res) {
+    if (!["GET", "HEAD", "OPTIONS"].includes(req.method) && !(await getServerSession(req, res, authOptions))) {
+      return res.status(401).json({ message: "Administrator sign-in required" });
+    }
     
     const {slug} = req.query
     if (req.method === 'GET') {
       try {
-        await connectToDatabase();
-        const topic = await Topic.findOne({slug: slug});
+        const topic = await Topic.get({slug: slug});
 
         return res.status(200).json(topic);
       } catch (error) {
@@ -15,12 +18,7 @@ export default async function handler(req, res) {
       }
     } else if (req.method === 'PUT') {
       try {
-        await connectToDatabase();
-        const updatedTopic = await Topic.findOneAndUpdate(
-          { slug: slug },
-          { $set: req.body },  // Update the fields with the new data from the request body
-          { new: true } // Return the updated document
-        );
+        const updatedTopic = await Topic.update({ slug: slug }, req.body);
   
         if (!updatedTopic) {
           return res.status(404).json({ message: 'Topic not found' });
@@ -32,8 +30,7 @@ export default async function handler(req, res) {
       }
     } else if (req.method === 'DELETE') {
       try {
-        await connectToDatabase();
-        const result = await Topic.deleteOne({slug: slug});
+        const result = await Topic.remove({slug: slug});
 
         return res.status(200).json(result);
       } catch (error) {

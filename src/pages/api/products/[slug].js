@@ -1,14 +1,17 @@
-import connectToDatabase from "../../../lib/mongodb";
+import { getServerSession } from "next-auth/next";
+import { authOptions } from "../auth/[...nextauth]";
 import Product from '../../../models/Product'
 
 export default async function handler(req, res) {
+    if (!["GET", "HEAD", "OPTIONS"].includes(req.method) && !(await getServerSession(req, res, authOptions))) {
+      return res.status(401).json({ message: "Administrator sign-in required" });
+    }
     const {slug} = req.query
     if (req.method === 'GET') {
       console.log(slug)
       try {
-        await connectToDatabase();
         console.log('Connected to database');
-        const product = await Product.findOne({slug: slug});
+        const product = await Product.get({slug: slug});
         console.log('Fetched product:', product);
 
         return res.status(200).json(product);
@@ -18,12 +21,7 @@ export default async function handler(req, res) {
       }
     } else if (req.method === 'PUT') {
       try {
-        await connectToDatabase();
-        const updatedProduct = await Product.findOneAndUpdate(
-          { slug: slug },
-          { $set: req.body },  // Update the fields with the new data from the request body
-          { new: true } // Return the updated document
-        );
+        const updatedProduct = await Product.update({ slug: slug }, req.body);
   
         if (!updatedProduct) {
           return res.status(404).json({ message: 'Project not found' });
@@ -35,8 +33,7 @@ export default async function handler(req, res) {
       }
     } else if (req.method === 'DELETE') {
       try {
-        await connectToDatabase();
-        const products = await Product.deleteOne({slug: slug});
+        const products = await Product.remove({slug: slug});
 
         return res.status(200).json(products);
       } catch (error) {

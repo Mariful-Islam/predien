@@ -1,3 +1,6 @@
+import blogHero from "@/assets/blog.jpg";
+import { loadTopics } from "@/lib/blog-server";
+import { SITE_URL, jsonLd } from "@/lib/seo";
 import Footer from "@/components/Footer";
 import Header from "@/components/Header";
 import { useTopicContext } from "@/context/TopicContext";
@@ -96,28 +99,6 @@ function getTopicDescription(topic: TopicItem) {
   );
 }
 
-async function fetchJsonWithTimeout(url: string, timeout = 8000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeout);
-
-  try {
-    const response = await fetch(url, {
-      headers: {
-        Accept: "application/json",
-      },
-      signal: controller.signal,
-    });
-
-    if (!response.ok) {
-      throw new Error(`Topics API failed with ${response.status}`);
-    }
-
-    return await response.json();
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 export default function BlogCategoryHub({
   initialTopics,
   canonicalUrl,
@@ -185,23 +166,23 @@ export default function BlogCategoryHub({
         <link rel="canonical" href={canonicalUrl} />
         <link rel="icon" href="/predien.png" />
 
-        {unavailable && <meta name="robots" content="noindex, nofollow" />}
+        {unavailable && <meta name="robots" content="noindex, nofollow" key="robots" />}
 
         <meta property="og:type" content="website" />
         <meta property="og:title" content={PAGE_TITLE} />
         <meta property="og:description" content={PAGE_DESCRIPTION} />
         <meta property="og:url" content={canonicalUrl} />
-        <meta property="og:image" content={`${siteOrigin}/blog-og.jpg`} />
+        <meta property="og:image" content={`${siteOrigin}${blogHero.src}`} />
 
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content={PAGE_TITLE} />
         <meta name="twitter:description" content={PAGE_DESCRIPTION} />
-        <meta name="twitter:image" content={`${siteOrigin}/blog-og.jpg`} />
+        <meta name="twitter:image" content={`${siteOrigin}${blogHero.src}`} />
 
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
-            __html: JSON.stringify(collectionSchema),
+            __html: jsonLd(collectionSchema),
           }}
         />
 
@@ -209,7 +190,7 @@ export default function BlogCategoryHub({
           <script
             type="application/ld+json"
             dangerouslySetInnerHTML={{
-              __html: JSON.stringify(itemListSchema),
+              __html: jsonLd(itemListSchema),
             }}
           />
         )}
@@ -406,89 +387,15 @@ export default function BlogCategoryHub({
   );
 }
 
-export async function getServerSideProps(
-  context: GetServerSidePropsContext,
-) {
-  const { req, res } = context;
-
-  const forwardedHost = getHeaderValue(req.headers["x-forwarded-host"]);
-  const host = forwardedHost || req.headers.host || "localhost:3000";
-
-  const forwardedProto = getHeaderValue(req.headers["x-forwarded-proto"]);
-
-  const protocol =
-    forwardedProto ||
-    (process.env.NODE_ENV === "production" ? "https" : "http");
-
-  const requestBaseUrl = `${protocol}://${host}`;
-
-  const siteUrl = cleanUrl(
-    process.env.NEXT_PUBLIC_SITE_URL || requestBaseUrl,
-  );
-
-  const apiBaseUrl = cleanUrl(process.env.API_BASE_URL || requestBaseUrl);
-
-  const baseUrls = Array.from(
-    new Set(
-      [
-        apiBaseUrl,
-        requestBaseUrl,
-        process.env.NEXT_PUBLIC_SITE_URL
-          ? cleanUrl(process.env.NEXT_PUBLIC_SITE_URL)
-          : "",
-      ].filter(Boolean),
-    ),
-  );
-
-  const canonicalUrl = `${siteUrl}/blog/category`;
-
+export async function getServerSideProps({ res }: GetServerSidePropsContext) {
+  const canonicalUrl = `${SITE_URL}/blog/category`;
   try {
-    let topicsResponse: any = null;
-    let lastError: unknown = null;
-
-    for (const baseUrl of baseUrls) {
-      for (const endpoint of ["/api/topics", "/api/topics/", "/api/topic"]) {
-        try {
-          topicsResponse = await fetchJsonWithTimeout(
-            `${cleanUrl(baseUrl)}${endpoint}`,
-          );
-
-          break;
-        } catch (error) {
-          lastError = error;
-        }
-      }
-
-      if (topicsResponse) break;
-    }
-
-    if (!topicsResponse) {
-      throw lastError || new Error("Topics API unavailable");
-    }
-
-    const topics = removeDuplicateTopics(normalizeTopics(topicsResponse));
-
-    res.setHeader(
-      "Cache-Control",
-      "public, s-maxage=60, stale-while-revalidate=600",
-    );
-
-    return {
-      props: {
-        initialTopics: topics,
-        canonicalUrl,
-        unavailable: false,
-      },
-    };
+    const initialTopics = await loadTopics();
+    res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=600");
+    return { props: { initialTopics, canonicalUrl, unavailable: false } };
   } catch {
     res.statusCode = 503;
-
-    return {
-      props: {
-        initialTopics: [],
-        canonicalUrl,
-        unavailable: true,
-      },
-    };
+    res.setHeader("Cache-Control", "private, no-store");
+    return { props: { initialTopics: [], canonicalUrl, unavailable: true } };
   }
 }

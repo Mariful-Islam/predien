@@ -1,16 +1,19 @@
-import connectToDatabase from "../../../lib/mongodb";
+import { getServerSession } from "next-auth/next";
+import { authOptions } from "../auth/[...nextauth]";
 import Product from '../../../models/Product'
 
 export default async function handler(req, res) {
+    if (!["GET", "HEAD", "OPTIONS"].includes(req.method) && !(await getServerSession(req, res, authOptions))) {
+      return res.status(401).json({ message: "Administrator sign-in required" });
+    }
     if (req.method === 'GET') {
       try {
-        await connectToDatabase();
         const {type} = req.query
         if(type){
-          const products = await Product.find({type}).select('-description');
+          const products = await Product.list({type}, { exclude: ["description"] });
           return res.status(200).json(products);
         }else{
-          const projects = await Product.find().select('-description');
+          const projects = await Product.list({}, { exclude: ["description"] });
           return res.status(200).json(projects);
         }
         
@@ -19,9 +22,7 @@ export default async function handler(req, res) {
       }
     } else if (req.method === 'POST') {
       try {
-        await connectToDatabase();
-        const product = new Product(req.body);
-        await product.save();
+        const product = await Product.create(req.body);
         return res.status(201).json(product);
       } catch (error) {
         return res.status(500).json({ message: 'Failed to create product', error: error.message });

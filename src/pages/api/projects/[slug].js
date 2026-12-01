@@ -1,13 +1,16 @@
-import connectToDatabase from "../../../lib/mongodb";
+import { getServerSession } from "next-auth/next";
+import { authOptions } from "../auth/[...nextauth]";
 import Project from "../../../models/Project"
 
 export default async function handler(req, res) {
+    if (!["GET", "HEAD", "OPTIONS"].includes(req.method) && !(await getServerSession(req, res, authOptions))) {
+      return res.status(401).json({ message: "Administrator sign-in required" });
+    }
 
     const {slug} = req.query
     if (req.method === 'GET') {
       try {
-        await connectToDatabase();
-        const projects = await Project.findOne({slug: slug});
+        const projects = await Project.get({slug: slug});
 
         return res.status(200).json(projects);
       } catch (error) {
@@ -15,12 +18,7 @@ export default async function handler(req, res) {
       }
     } else if (req.method === 'PUT') {
       try {
-        await connectToDatabase();
-        const updatedProject = await Project.findOneAndUpdate(
-          { slug: slug },
-          { $set: req.body },  // Update the fields with the new data from the request body
-          { new: true } // Return the updated document
-        );
+        const updatedProject = await Project.update({ slug: slug }, req.body);
   
         if (!updatedProject) {
           return res.status(404).json({ message: 'Project not found' });
@@ -32,8 +30,7 @@ export default async function handler(req, res) {
       }
     } else if (req.method === 'DELETE') {
       try {
-        await connectToDatabase();
-        const projects = await Project.deleteOne({slug: slug});
+        const projects = await Project.remove({slug: slug});
 
         return res.status(200).json(projects);
       } catch (error) {

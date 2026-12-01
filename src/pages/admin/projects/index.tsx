@@ -4,7 +4,6 @@ import Table, { ColumnsProps, TableProps } from "@/components/Table";
 import { BASE_URL } from "@/pages/services/custom-software-development";
 import { IoEyeOutline } from "react-icons/io5";
 import { CiEdit } from "react-icons/ci";
-import { ObjectId } from "mongodb";
 import ContentView from "@/components/admin/contentView";
 import { MdDelete } from "react-icons/md";
 import DeleteConsent from "@/components/admin/deleteConsent";
