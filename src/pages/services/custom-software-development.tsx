@@ -277,12 +277,11 @@ export default CustomSoftwareDevelopment;
 
 
 
-export async function getStaticProps() {
-  const response = await fetch(`${BASE_URL}/api/projects?type=web`)
-  const data = await response.json()
+export async function getServerSideProps() {
+  const { loadServiceProjects } = await import("@/lib/projects-server");
+  const data = await loadServiceProjects("web");
 
   return {
-    props: { data },
-    revalidate: 60 // ISR (recommended)
+    props: { data }
   }
 }

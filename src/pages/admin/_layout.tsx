@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import AdminHeader from "./AdminHeader";
 import AdminSidebar from "./AdminSidebar";
-const names: Record<string, string> = { projects: "Projects", products: "Products", blogs: "Journal", jobs: "Careers", reviews: "Reviews", topics: "Topics", keywords: "Keywords" };
+const names: Record<string, string> = { applications: "Applications", enquiries: "Enquiries", projects: "Projects", products: "Products", blogs: "Journal", jobs: "Careers", reviews: "Reviews", topics: "Topics", keywords: "Keywords" };
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const { status } = useSession();
   const router = useRouter();

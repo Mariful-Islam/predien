@@ -1,8 +1,16 @@
 const { randomBytes } = require('node:crypto');
-const { getPool } = require('./postgres.cjs');
+const { getPrisma } = require('./prisma.cjs');
+const runtimeDb = {
+  async query(sql, values = []) {
+    const prisma = getPrisma();
+    if (/^DELETE/i.test(sql)) return { rowCount: await prisma.$executeRawUnsafe(sql, ...values), rows: [] };
+    return { rows: await prisma.$queryRawUnsafe(sql, ...values) };
+  },
+};
 const { entities } = require('./entities.cjs');
 
 const quote = (name) => `"${name}"`;
+const placeholder = (field, index) => `$${index}${field === 'meta' ? '::jsonb' : ['date', 'post_date', 'createdAt', 'updatedAt'].includes(field) ? '::timestamptz' : field === 'keywords' ? '::text[]' : ''}`;
 const referenceId = (value) => value && typeof value === 'object' ? String(value._id ?? value) : value;
 
 function normalize(entity, input, { importing = false } = {}) {
@@ -32,7 +40,7 @@ function normalize(entity, input, { importing = false } = {}) {
   return output;
 }
 
-function createRepository(name, db = { query: (...args) => getPool().query(...args) }) {
+function createRepository(name, db = runtimeDb) {
   const entity = entities[name];
   if (!entity) throw new Error('Unknown entity');
   const fields = ['_id', ...entity.fields];
@@ -97,7 +105,7 @@ function createRepository(name, db = { query: (...args) => getPool().query(...ar
       if (importing && !input._id) throw new Error('Source record has no ID');
       const keys = Object.keys(data);
       const values = keys.map((field) => field === 'meta' && data[field] !== null ? JSON.stringify(data[field]) : data[field]);
-      const result = await db.query(`INSERT INTO ${entity.table} (${keys.map(quote).join(', ')}) VALUES (${keys.map((_, index) => `$${index + 1}`).join(', ')}) RETURNING *`, values);
+      const result = await db.query(`INSERT INTO ${entity.table} (${keys.map(quote).join(', ')}) VALUES (${keys.map((field, index) => placeholder(field, index + 1)).join(', ')}) RETURNING *`, values);
       return result.rows[0];
     },
     async update(filter, input) {
@@ -110,7 +118,7 @@ function createRepository(name, db = { query: (...args) => getPool().query(...ar
       const clause = where(filter, values);
       if (!clause) throw new Error('An update filter is required');
       // Match the former findOneAndUpdate behavior even for non-unique slugs.
-      const result = await db.query(`UPDATE ${entity.table} SET ${keys.map((field, index) => `${checked(field)} = $${index + 1}`).join(', ')} WHERE "_id" = (SELECT "_id" FROM ${entity.table}${clause} ORDER BY "_id" LIMIT 1) RETURNING *`, values);
+      const result = await db.query(`UPDATE ${entity.table} SET ${keys.map((field, index) => `${checked(field)} = ${placeholder(field, index + 1)}`).join(', ')} WHERE "_id" = (SELECT "_id" FROM ${entity.table}${clause} ORDER BY "_id" LIMIT 1) RETURNING *`, values);
       return result.rows[0] || null;
     },
     async remove(filter) {

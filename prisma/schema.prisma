@@ -1,0 +1,27 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Submission {
+  id            String   @id @default(cuid())
+  kind          String
+  email         String
+  phone         String
+  name          String?
+  subject       String
+  message       String
+  jobSlug       String?
+  jobTitle      String?
+  resumeLink    String?
+  portfolioLink String?
+  status        String   @default("new")
+  createdAt     DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([kind, createdAt])
+  @@map("form_submissions")
+}

@@ -71,8 +71,8 @@ export default UiUxDevelopment
 
 
 export async function getServerSideProps() {
-  const response = await fetch(`${BASE_URL}/api/projects?type=uiux`, {cache: 'no-cache'})
-  const data = await response.json()
+  const { loadServiceProjects } = await import("@/lib/projects-server");
+  const data = await loadServiceProjects("uiux");
 
   return {
     props: {data}

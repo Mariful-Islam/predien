@@ -5,6 +5,7 @@ import { GoProject, GoPackage, GoPencil, GoBriefcase, GoCommentDiscussion, GoTag
 const items = [
   ["Projects", "projects", GoProject], ["Products", "products", GoPackage],
   ["Journal", "blogs", GoPencil], ["Careers", "jobs", GoBriefcase],
+  ["Applications", "applications", GoBriefcase], ["Enquiries", "enquiries", GoCommentDiscussion],
   ["Reviews", "reviews", GoCommentDiscussion], ["Topics", "topics", GoTag], ["Keywords", "keywords", GoHash],
 ] as const;
 export default function AdminSidebar({ onNavigate }: { onNavigate?: () => void }) {

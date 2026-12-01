@@ -8,7 +8,7 @@ import { FiMail, FiPhone, FiFolder, FiMessageSquare, FiSend } from "react-icons/
 // Assets
 import consulting from "@/assets/consulting.jpg";
 
-const BASE_URL = 'https://predien.vercel.app';
+
 
 interface FormDataState {
   client_email: string;
@@ -47,12 +47,13 @@ function Quote() {
     setIsSubmitting(true);
 
     const emailPayload = {
+      ...formData,
       subject: formData.subject,
-      text: `Email: ${formData.client_email}\nPhone Number: ${formData.client_phone}\n\nMessage:\n${formData.text}`,
+      text: formData.text,
     };
 
     try {
-      const response = await axios.post(`${BASE_URL}/api/sendEmail/`, emailPayload);
+      const response = await axios.post("/api/sendEmail/", emailPayload);
       toast.success(response?.data?.message || "Quote request submitted successfully!");
       setFormData(initialFormState);
     } catch (error) {

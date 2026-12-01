@@ -60,7 +60,6 @@ function Edit() {
   const {topics} = useTopicContext()
 
 
-  console.log(formData, "eeeeeeeeeeee")
 
   return (
     <AdminLayout>

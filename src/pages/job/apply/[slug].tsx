@@ -124,23 +124,8 @@ function Apply({ slug, canonicalUrl }: ApplyProps) {
       return;
     }
 
-    const subject = `Application for ${jobTitle}`;
-
-    const text = [
-      `Job Position: ${jobTitle}`,
-      `Candidate Name: ${formData.candidate_name}`,
-      `Email: ${formData.candidate_email}`,
-      `Phone Number: ${formData.candidate_phone}`,
-      `Resume/CV Link: ${formData.resume_link}`,
-      `Portfolio/GitHub/LinkedIn: ${formData.portfolio_link || "Not provided"}`,
-      "",
-      "Cover Letter:",
-      formData.text,
-    ].join("\n");
-
     const payload = {
-      subject,
-      text,
+      text: formData.text,
       candidate_name: formData.candidate_name,
       candidate_email: formData.candidate_email,
       candidate_phone: formData.candidate_phone,
@@ -163,14 +148,15 @@ function Apply({ slug, canonicalUrl }: ApplyProps) {
       });
 
       if (!response.ok) {
-        throw new Error("Application request failed");
+        const result = await response.json();
+        throw new Error(result.message || "Application request failed");
       }
 
       setConfirmation(true);
       setFormData(initialFormData);
       toast.success("Application submitted successfully.");
-    } catch {
-      toast.error("Something went wrong. Please try again.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Something went wrong. Please try again.");
     } finally {
       setIsSubmitting(false);
     }

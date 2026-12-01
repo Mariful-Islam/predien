@@ -32,7 +32,7 @@ The importer uses one PostgreSQL client and one transaction for all inserts and 
 
 ## Database implementation
 
-- `database/migrations/`: versioned SQL schema, indexes, constraints, and import audit tables.
+- `prisma/migrations/`: versioned SQL schema, indexes, constraints, and import audit tables.
 - `scripts/migrate-postgres.cjs`: transactionally applies pending schema migrations; safe to rerun.
 - `scripts/import-mongodb.cjs`: dry run, import, and source comparison.
 - `src/lib/postgres.cjs`: lazy, reusable PostgreSQL connection pool.
@@ -60,3 +60,17 @@ npm run admin:create
 ```
 
 This applies pending database migrations and creates the admin with a salted scrypt password hash. It never prints the password or overwrites an existing admin. Sign in at `/admin/login` with the username or optional email. Keep `.env` private; configure the same authentication secret and database in your deployment.
+
+### Form submissions (Prisma)
+
+Set `DATABASE_URL` to your PostgreSQL connection string, then run `npm install`,
+`npm run db:migrate`, and `npm run db:generate`. The Prisma-backed SQL migration runner
+owns schema changes in `prisma/migrations/<version>/migration.sql` and preserves
+the existing migration history. Run `npm run db:migrate` to apply them; do not use `prisma db push` against this database.
+
+Contact enquiries and job applications are stored with Prisma in `form_submissions`.
+Administrators can review them at `/admin/enquiries` and `/admin/applications`,
+including CV/portfolio links, and mark submissions reviewed or archived. These
+endpoints require the existing admin session. Forms use the current site's API.
+If `EMAIL_USER`, `EMAIL_PASS`, and `EMAIL_TO` are configured, a notification is also
+sent; email failure does not discard a saved submission.

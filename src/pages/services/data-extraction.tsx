@@ -66,8 +66,8 @@ export default DataExtraction
 
 
 export async function getServerSideProps() {
-  const response = await fetch(`${BASE_URL}/api/projects?type=data`, {cache: 'no-cache'})
-  const data = await response.json()
+  const { loadServiceProjects } = await import("@/lib/projects-server");
+  const data = await loadServiceProjects("data");
 
   return {
     props: {data}
