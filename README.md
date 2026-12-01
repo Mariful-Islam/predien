@@ -74,3 +74,5 @@ including CV/portfolio links, and mark submissions reviewed or archived. These
 endpoints require the existing admin session. Forms use the current site's API.
 If `EMAIL_USER`, `EMAIL_PASS`, and `EMAIL_TO` are configured, a notification is also
 sent; email failure does not discard a saved submission.
+
+Database setup commands (`admin:create` and `db:migrate`) use `DATABASE_URL_UNPOOLED` when configured, then `DIRECT_URL`, then `DATABASE_URL`. The web app uses `DATABASE_URL` (the pooled Neon URL). Keep TLS parameters from the database provider. Both completed Prisma migrations and the legacy `schema_migrations` history are recognized, so setup does not recreate tables already deployed with Prisma. Existing admin passwords are left unchanged on repeated creation commands.

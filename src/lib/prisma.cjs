@@ -1,11 +1,10 @@
 const { PrismaClient } = require('@prisma/client');
-
-function getPrisma() {
-  if (!global.predienPrisma) {
-    const url = process.env.DATABASE_URL || process.env.POSTGRES_PRISMA_URL || process.env.POSTGRES_URL;
-    if (!url) throw new Error('Set DATABASE_URL to a PostgreSQL connection string.');
-    global.predienPrisma = new PrismaClient({ datasources: { db: { url } } });
+const { prismaUrl } = require('./database-config.cjs');
+function getPrisma({ direct = false } = {}) {
+  const key = direct ? 'predienPrismaDirect' : 'predienPrisma';
+  if (!global[key]) {
+    global[key] = new PrismaClient({ datasources: { db: { url: prismaUrl({ direct }) } } });
   }
-  return global.predienPrisma;
+  return global[key];
 }
 module.exports = { getPrisma };
