@@ -1,7 +1,5 @@
-import Image from "next/image";
 import Link from "next/link";
 import React from "react";
-import { motion } from "framer-motion";
 import { FaFacebook, FaInstagram, FaLinkedin } from "react-icons/fa";
 import { FaXTwitter } from "react-icons/fa6";
 import { BsArrowUpRight } from "react-icons/bs";
@@ -20,13 +18,6 @@ function Footer() {
     { name: "WP Development", href: "wordpress-development" }
   ];
 
-  const companyLinks = [
-    { name: "About Us", href: "about" },
-    { name: "Our Process", href: "process" },
-    { name: "Portfolio", href: "portfolio" },
-    { name: "Contact", href: "contact" }
-  ];
-
   const socials = [
     { icon: FaLinkedin, href: "https://www.linkedin.com/company/predien/" },
     { icon: FaXTwitter, href: "https://x.com/Predien191587" },
@@ -37,18 +28,6 @@ function Footer() {
   return (
     <footer className="bg-[#020617] text-white pt-32 pb-12 overflow-hidden relative font-jost border-t border-slate-900 transition-colors duration-500">
       
-      {/* 1. CINEMATIC BACKGROUND SCROLL (Animated Visual) */}
-      <div className="absolute bottom-0 left-0 w-full overflow-hidden pointer-events-none select-none opacity-[0.03] translate-y-1/4">
-        <motion.h1 
-          initial={{ x: "-5%" }}
-          animate={{ x: "-50%" }}
-          transition={{ duration: 40, repeat: Infinity, ease: "linear" }}
-          className="text-[25vw] font-black whitespace-nowrap leading-none tracking-tighter"
-        >
-          PREDIEN SOFTWARE AGENCY PREDIEN SOFTWARE AGENCY
-        </motion.h1>
-      </div>
-
       <div className="max-w-[1400px] mx-auto px-6 relative z-10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-16 lg:gap-24">
           
@@ -84,7 +63,7 @@ function Footer() {
           </div>
 
           {/* Navigation Links (No dots, flowing line hover) */}
-          <div className="lg:col-span-5 grid grid-cols-2 gap-8">
+          <div className="lg:col-span-4">
             <div className="space-y-10">
               <h4 className="text-blue-500 font-black tracking-[0.3em] uppercase text-[11px]">Solutions</h4>
               <ul className="space-y-5 list-none p-0 m-0">
@@ -102,26 +81,10 @@ function Footer() {
               </ul>
             </div>
 
-            <div className="space-y-10">
-              <h4 className="text-blue-500 font-black tracking-[0.3em] uppercase text-[11px]">Company</h4>
-              <ul className="space-y-5 list-none p-0 m-0">
-                {companyLinks.map((item, i) => (
-                  <li key={i}>
-                    <Link 
-                      href={`/${item.href}`} 
-                      className="relative text-slate-400 hover:text-white transition-colors duration-300 group inline-block py-1 text-lg font-medium"
-                    >
-                      {item.name}
-                      <span className="absolute bottom-0 left-0 w-0 h-[2px] bg-blue-500 transition-all duration-500 ease-out group-hover:w-full" />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
           </div>
 
           {/* Social & Location */}
-          <div className="lg:col-span-3 flex flex-col justify-between">
+          <div className="lg:col-span-4 flex flex-col justify-between">
             <div className="space-y-10">
               <h4 className="text-blue-500 font-black tracking-[0.3em] uppercase text-[11px]">Connect</h4>
               <div className="flex gap-4 flex-wrap">
@@ -130,6 +93,8 @@ function Footer() {
                     key={i} 
                     href={social.href} 
                     target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={social.href.includes("linkedin") ? "LinkedIn" : social.href.includes("facebook") ? "Facebook" : social.href.includes("instagram") ? "Instagram" : "X"}
                     className="w-14 h-14 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center hover:bg-blue-500 hover:border-blue-500 hover:text-white transition-all duration-500 group"
                   >
                     <social.icon className="text-2xl group-hover:scale-110 transition-transform" />

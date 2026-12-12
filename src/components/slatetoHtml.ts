@@ -1,129 +1,52 @@
-import { Descendant, Text } from "slate";
+import type { Descendant } from "slate";
+import { safeContentUrl } from "@/lib/rich-text";
 
-/**
- * Converts an array of Slate JSON nodes into a clean, scannable string of HTML.
- * @param nodes - Array of Slate Descendant nodes from the rich text editor state.
- * @returns Serialized HTML string with Tailwind styles baked in.
- */
+function escapeHtml(value: unknown): string {
+  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+}
+
 export function slateToHtml(nodes: Descendant[]): string {
-  if (!Array.isArray(nodes)) return "";
-  return nodes.map((node, index) => serializeNode(node, index)).join("");
+  return Array.isArray(nodes) ? nodes.map(serializeNode).join("") : "";
 }
 
-function serializeNode(node: any, index: number): string {
-  // 1. Structural Leaf Processing (Bold, Italic, Inline Code)
-  if (Text.isText(node)) {
-    return serializeLeaf(node);
+function serializeNode(node: any): string {
+  if (!node || typeof node !== "object") return "";
+  if (typeof node.text === "string") {
+    let text = escapeHtml(node.text).replace(/\n/g, "<br />");
+    if (node.bold) text = `<strong>${text}</strong>`;
+    if (node.italic) text = `<em>${text}</em>`;
+    if (node.underline) text = `<u>${text}</u>`;
+    if (node.strikethrough) text = `<s>${text}</s>`;
+    if (node.code) text = `<code class="rounded bg-slate-100 px-1 font-mono dark:bg-slate-800">${text}</code>`;
+    return text;
   }
-
-  // 2. Custom Block Overrides (Code Blocks with dedicated layout)
- if (node.type === "code-block") {
-    const rawCode = node.children
-      .map((n: any) => n.text ?? n.children?.map((c: any) => c.text).join("") ?? "")
-      .join("\n");
-      
-    const escapedCode = escapeHtml(rawCode);
-    
-    // We also need to escape quotes securely so it doesn't break the HTML attribute boundary
-    const attributeSafeCode = escapedCode
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#039;");
-
-    const lang = node.language || "jsx";
-
-    return `
-      <div class="relative max-w-full border rounded-lg overflow-hidden bg-[#0d1117] text-white my-6 group font-sans">
-        <div class="flex justify-between items-center px-4 py-2 bg-[#161b22] border-b border-gray-800">
-          <span class="text-[10px] uppercase tracking-widest text-gray-400 font-bold">${lang}</span>
-          <button 
-            data-code="${attributeSafeCode}"
-            onclick="(() => {
-              const code = this.getAttribute('data-code');
-              navigator.clipboard.writeText(code).then(() => {
-                const orig = this.innerText;
-                this.innerText = 'Copied!';
-                this.style.backgroundColor = '#16a34a';
-                setTimeout(() => {
-                  this.innerText = orig;
-                  this.style.backgroundColor = '';
-                }, 1500);
-              });
-            })()"
-            class="bg-gray-700 text-[11px] px-3 py-1 rounded hover:bg-gray-600 transition-all text-gray-200 cursor-pointer"
-          >
-            Copy
-          </button>
-        </div>
-        <pre class="overflow-auto p-4 font-mono text-sm whitespace-pre m-0" style="min-height: 50px; max-height: 600px;"><code class="language-${lang}">${escapedCode}</code></pre>
-      </div>
-    `;
+  const children = Array.isArray(node.children) ? node.children.map(serializeNode).join("") : "";
+  const alignment = ["left", "center", "right", "justify"].includes(node.align) ? ` style="text-align:${node.align}"` : "";
+  const heading = ["heading-one", "heading-two", "heading-three"].indexOf(node.type);
+  if (heading >= 0) {
+    // The page title is the only H1; article H1 blocks render as H2.
+    const tag = heading === 2 ? "h3" : "h2";
+    return `<${tag}${node.id ? ` id="${escapeHtml(node.id)}"` : ""}${alignment} class="${heading === 2 ? "text-xl" : "text-2xl"} font-semibold mt-8 mb-4 scroll-mt-32">${children}</${tag}>`;
   }
-
-  // Recursive serialization map for standard element children nodes
-  const children = node.children ? node.children.map((n: any, i: number) => serializeNode(n, i)).join("") : "";
-
-  // 3. Document Element Switch Parser Engine
   switch (node.type) {
-    case "paragraph":
-      return `<p class="mt-2 mb-6 leading-relaxed">${children}</p>`;
-      
-    case "heading-one":
-      return `<h1 class="text-3xl font-bold mt-8 mb-4">${children}</h1>`;
-      
-    case "heading-two": {
-      const headText = node.children?.[0]?.text || "";
-      const slugId = headText.replace(/\s+/g, "-").toLowerCase();
-      return `<h2 id="${slugId}" class="text-2xl scroll-mt-20 scroll-smooth font-semibold mt-6 mb-3">${children}</h2>`;
+    case "paragraph": return `<p${alignment} class="mt-2 mb-6 leading-relaxed">${children}</p>`;
+    case "block-quote": return `<blockquote${alignment} class="my-6 border-l-4 border-blue-500 pl-5 italic">${children}</blockquote>`;
+    case "list-item": return `<li${alignment} class="my-2">${children}</li>`;
+    case "bulleted-list": return `<ul class="list-disc pl-8 my-4">${children}</ul>`;
+    case "numbered-list": return `<ol class="list-decimal pl-8 my-4">${children}</ol>`;
+    case "link": {
+      const url = safeContentUrl(node.url);
+      return url ? `<a href="${escapeHtml(url)}" class="text-blue-600 underline underline-offset-2">${children}</a>` : children;
     }
-    
-    case "list-item":
-      return `<li>${children}</li>`;
-      
-    case "bulleted-list":
-      return `<ul class="list-disc ml-8 my-4">${children}</ul>`;
-      
-    case "numbered-list":
-      return `<ol class="list-decimal ml-8 my-4">${children}</ol>`;
-      
     case "image": {
-      const imageUrl = escapeHtml(node.url || "");
-      const imageAlt = escapeHtml(node.alt || "Editor image");
-      return `
-        <div class="my-6 max-w-full flex justify-center">
-          <img 
-            src="${imageUrl}" 
-            alt="${imageAlt}" 
-            class="block max-w-full max-h-[500px] object-contain rounded-md shadow-sm border border-gray-100" 
-          />
-        </div>
-      `;
+      const url = safeContentUrl(node.url, true);
+      return url ? `<figure class="my-6"><img src="${escapeHtml(url)}" alt="${escapeHtml(node.alt || "")}" loading="lazy" decoding="async" class="max-w-full h-auto max-h-[500px] rounded-md object-contain" /></figure>` : "";
     }
-    
-    default:
-      // Graceful fallback to maintain rich-text layouts for custom plugins
-      return `<div>${children}</div>`;
+    case "code-block": {
+      const text = (n: any): string => typeof n.text === "string" ? n.text : (n.children || []).map(text).join("");
+      const code = (node.children || []).map(text).join("\n");
+      return `<pre class="my-6 overflow-auto rounded-lg bg-slate-950 p-5 text-sm text-slate-100"><code>${escapeHtml(code)}</code></pre>`;
+    }
+    default: return `<div${alignment}>${children}</div>`;
   }
-}
-
-function serializeLeaf(leaf: any): string {
-  let text = escapeHtml(leaf.text);
-  
-  if (leaf.bold) text = `<strong>${text}</strong>`;
-  if (leaf.italic) text = `<em>${text}</em>`;
-  if (leaf.underline) text = `<u>${text}</u>`;
-  if (leaf.code) {
-    text = `<code class="bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded text-pink-500 font-mono text-[0.9em]">${text}</code>`;
-  }
-  
-  return text;
-}
-
-function escapeHtml(str: string): string {
-  if (!str) return "";
-  return str
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#039;");
 }

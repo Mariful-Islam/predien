@@ -12,6 +12,7 @@ import { SlCalender } from "react-icons/sl";
 
 import Footer from "@/components/Footer";
 import Header from "@/components/Header";
+import { parseDocument, prepareArticle } from "@/lib/rich-text";
 import { slateToHtml } from "@/components/slatetoHtml";
 
 type Topic = {
@@ -37,74 +38,11 @@ type BlogData = {
   };
 };
 
-type Heading = {
-  id: string;
-  text: string;
-};
-
 type BlogPageProps = {
   data: BlogData | null;
   canonicalUrl: string;
   unavailable?: boolean;
 };
-
-function safeJsonParse(value?: string | null): any[] {
-  try {
-    const parsed = JSON.parse(value || "[]");
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function getNodeText(node: any): string {
-  if (!node) return "";
-
-  if (typeof node.text === "string") {
-    return node.text;
-  }
-
-  if (Array.isArray(node.children)) {
-    return node.children.map(getNodeText).join("");
-  }
-
-  return "";
-}
-
-function createHeadingId(text: string, index: number) {
-  const cleanText = text
-    .normalize("NFKD")
-    .toLowerCase()
-    .trim()
-    .replace(/&nbsp;/g, " ")
-    .replace(/[^\p{L}\p{N}\s-]/gu, "")
-    .replace(/\s+/g, "-")
-    .replace(/-+/g, "-");
-
-  return cleanText ? `${cleanText}-${index + 1}` : `section-${index + 1}`;
-}
-
-function addHeadingIdsToHtml(html: string, headings: Heading[]) {
-  let headingIndex = 0;
-
-  return html.replace(
-    /<(h1|h2|h3)([^>]*)>(.*?)<\/\1>/gi,
-    (fullMatch, tag, attributes, innerHtml) => {
-      const heading = headings[headingIndex];
-
-      if (!heading) return fullMatch;
-
-      headingIndex += 1;
-
-      const cleanAttributes = attributes.replace(
-        /\s+id=(["']).*?\1/gi,
-        "",
-      );
-
-      return `<${tag}${cleanAttributes} id="${heading.id}">${innerHtml}</${tag}>`;
-    },
-  );
-}
 
 function makeAbsoluteUrl(url: string | undefined, siteOrigin: string) {
   if (!url) return `${siteOrigin}/predien.png`;
@@ -150,38 +88,9 @@ export default function BlogPage({
     }
   }, [canonicalUrl]);
 
-  const slateNodes = useMemo(() => {
-    return safeJsonParse(data?.description);
-  }, [data?.description]);
-
-  const headings = useMemo<Heading[]>(() => {
-    const headingNodes = slateNodes.filter(
-      (node: any) =>
-        node?.type === "heading-one" ||
-        node?.type === "heading-two" ||
-        node?.type === "heading-three",
-    );
-
-    return headingNodes.map((node: any, index: number) => {
-      const text = getNodeText(node);
-
-      return {
-        text,
-        id: createHeadingId(text, index),
-      };
-    });
-  }, [slateNodes]);
-
-  const articleHtml = useMemo(() => {
-    try {
-      const html = slateToHtml(slateNodes);
-
-      return addHeadingIdsToHtml(html, headings);
-    } catch (error) {
-      console.error("Article HTML generation failed:", error);
-      return "";
-    }
-  }, [slateNodes, headings]);
+  const article = useMemo(() => prepareArticle(parseDocument(data?.description)), [data?.description]);
+  const headings = article.headings;
+  const articleHtml = useMemo(() => slateToHtml(article.document), [article]);
 
   useEffect(() => {
     if (!headings.length) return;
@@ -190,7 +99,9 @@ export default function BlogPage({
 
     if (!hash) return;
 
-    const target = document.getElementById(decodeURIComponent(hash));
+    let decodedHash = hash;
+    try { decodedHash = decodeURIComponent(hash); } catch { return; }
+    const target = document.getElementById(decodedHash);
 
     if (!target) return;
 
@@ -201,7 +112,7 @@ export default function BlogPage({
 
       window.scrollTo({
         top,
-        behavior: "smooth",
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
       });
 
       setActiveHeading(target.id);
@@ -219,24 +130,30 @@ export default function BlogPage({
 
     if (!headingElements.length) return;
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const activeEntry = entries.find((entry) => entry.isIntersecting);
-
-        if (activeEntry?.target?.id) {
-          setActiveHeading(activeEntry.target.id);
-        }
-      },
-      {
-        root: null,
-        rootMargin: "-140px 0px -65% 0px",
-        threshold: 0,
-      },
-    );
-
-    headingElements.forEach((element) => observer.observe(element));
-
-    return () => observer.disconnect();
+    let frame = 0;
+    const updateActiveHeading = () => {
+      frame = 0;
+      let current = headingElements[0];
+      for (const element of headingElements) {
+        if (element.getBoundingClientRect().top > 150) break;
+        current = element;
+      }
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) {
+        current = headingElements[headingElements.length - 1];
+      }
+      setActiveHeading(current.id);
+    };
+    const onScroll = () => {
+      if (!frame) frame = window.requestAnimationFrame(updateActiveHeading);
+    };
+    updateActiveHeading();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
   }, [headings]);
 
   const scrollToHeading = (
@@ -255,7 +172,7 @@ export default function BlogPage({
 
     window.scrollTo({
       top,
-      behavior: "smooth",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
     });
 
     setActiveHeading(headingId);
@@ -516,7 +433,7 @@ export default function BlogPage({
                       <div className="h-px w-full bg-slate-100 dark:bg-slate-900" />
                     </div>
 
-                    <nav className="mt-6 flex flex-col gap-5">
+                    <nav aria-label="Article contents" className="mt-6 flex flex-col gap-5">
                       {headings.map((heading) => {
                         const isActive = activeHeading === heading.id;
 
@@ -524,6 +441,7 @@ export default function BlogPage({
                           <a
                             key={heading.id}
                             href={`#${heading.id}`}
+                            aria-current={isActive ? "location" : undefined}
                             onClick={(event) =>
                               scrollToHeading(event, heading.id)
                             }

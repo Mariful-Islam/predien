@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 import Button from "./Button";
-import SlateEditor from "@/components/SlateEditor"
+import dynamic from "next/dynamic"
+import { parseDocument } from "@/lib/rich-text"
+const SlateEditor = dynamic(() => import("@/components/SlateEditor"), { ssr: false, loading: () => <p className="p-4">Loading editor…</p> })
 import { useRouter } from "next/router";
 import Select from 'react-select'
 
@@ -28,12 +30,21 @@ function Form({
   const router = useRouter()
 
 
+  const slugConfig = fields.find(f => typeof f === "string" && f.startsWith("slug@"));
+  const sourceFieldName = slugConfig?.split("@")[1];
+  // Keep saved URLs stable. New posts follow the title until manually customized.
+  const [customSlug, setCustomSlug] = useState(Boolean(edit?.slug));
+  const slugFromTitle = (title: string) => title.normalize("NFKD").toLowerCase()
+    .replace(/[\u0300-\u036f]/g, "").trim().replace(/[^\p{L}\p{N}\s-]/gu, "")
+    .replace(/[\s-]+/g, "-").replace(/^-|-$/g, "");
+
   const onChange = (e: any) => {
     const { name, value } = e.target;
-
+    if (name === "slug") setCustomSlug(true);
     setFormData((prev: any) => ({
       ...prev,
       [name]: value,
+      ...(name === sourceFieldName && !customSlug ? { slug: slugFromTitle(value) } : {}),
     }));
   };
 
@@ -50,37 +61,15 @@ function Form({
     if (res === "success" || res === "failed") {
       setLoading(false);
     } else {
-      setInterval(() => {
+      setTimeout(() => {
         setLoading(false);
       }, 1000);
     }
   };
 
 
-  // Assuming your field definition is something like "slug@title"
-  const slugConfig = fields.find(f => f.startsWith("slug@"));
-  const sourceFieldName = slugConfig?.split("@")[1];
-
-  useEffect(() => {
-    if (sourceFieldName && formData[sourceFieldName]) {
-      const newSlug = formData[sourceFieldName]
-        .toLowerCase()
-        .trim()
-        .split(" ")
-        .join("-");
-
-      // Only update if the slug has actually changed to avoid unnecessary renders
-      if (formData.slug !== newSlug) {
-        setFormData((prev:any) => ({
-          ...prev,
-          slug: newSlug
-        }));
-      }
-    }
-  }, [formData[sourceFieldName]]);
-
   return (
-    <form className="flex flex-col gap-4" onSubmit={handleOnSubmit}>
+    <form className="flex w-full min-w-0 max-w-full flex-col gap-4" onSubmit={handleOnSubmit}>
       {fields?.map((field, index) => {
         if (field === "description") {
           return (
@@ -92,9 +81,9 @@ function Form({
                 {field.split("_").join(" ").toUpperCase()}
               </label>
               
-              <div className="bg-white dark:bg-black rounded-md">
+              <div className="min-w-0 max-w-full bg-white dark:bg-black rounded-md">
                 <SlateEditor
-                  value={formData.description ? JSON.parse(formData.description) : ""}  
+                  value={parseDocument(formData.description)}
                   onChange={(value:any)=>{
                     setFormData((prev:any)=>({
                       ...prev,
@@ -123,14 +112,24 @@ function Form({
                 name={field?.split("@")[0]}
                 placeholder={`Type ${field?.split("@")[0]}`}
               
-                value={(formData?.[field?.split("@")[1]])?.toLowerCase()?.split(" ")?.join("-") || ""}
-                disabled
+                value={formData.slug || ""}
+                onChange={onChange}
+                aria-describedby="slug-help"
            
                 className="bg-white dark:bg-gray-700 block w-full rounded-md  px-3 py-1.5 text-base text-slate-900 dark:text-slate-50 outline-1 -outline-offset-1 outline-blue-500 placeholder:text-gray-400 focus:outline-2 focus:-outline-offset-2 focus:outline-blue-500 sm:text-sm/6"
 
               />
+              <div id="slug-help" className="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-500">
+                <span>{customSlug ? "Custom URL. Title changes will keep this slug." : "Generated from the title. Edit to customize your URL."}</span>
+                <button type="button" onClick={() => {
+                  setCustomSlug(false);
+                  setFormData((prev: any) => ({ ...prev, slug: slugFromTitle(prev[sourceFieldName] || "") }));
+                }} className="font-medium text-[#62744b] underline-offset-4 hover:underline">
+                  Generate from title
+                </button>
+              </div>
             </div>
-          );  
+          );
 
         } else if (field?.split("*")[1]?.split(">")[0] === "select") {
           return (
