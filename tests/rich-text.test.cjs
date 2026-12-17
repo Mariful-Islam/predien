@@ -43,3 +43,40 @@ test('published formatting is semantic and rejects unsafe links and images', () 
   assert.ok(html.includes('loading="lazy"'));
   assert.ok(html.includes('alt="An &quot;image&quot;"'));
 });
+
+const { deserialize } = load('src/lib/rich-text-paste.ts', { './rich-text': richText });
+function element(tag, children = [], attributes = {}) {
+  return { nodeType: 1, nodeName: tag, childNodes: children,
+    style: { fontWeight: '', fontStyle: '', textDecoration: '', textAlign: '' },
+    getAttribute: name => attributes[name] || null };
+}
+const text = value => ({ nodeType: 3, textContent: value });
+test('pasted HTML tables retain rows, header cells, merged cells and formatted content through saving and publication', () => {
+  const source = element('TABLE', [element('TBODY', [
+    text('\n'),
+    element('TR', [element('TH', [element('B', [text('Heading')])], { colspan: '2' })]),
+    element('TR', [element('TD', [element('P', [text('First')]), element('P', [text('Second')])], { rowspan: '2' }), element('TD', [text('Other')])]),
+  ])]);
+  const nodes = deserialize(source);
+  assert.equal(nodes[0].type, 'table');
+  assert.equal(nodes[0].children.length, 2);
+  assert.equal(nodes[0].children[0].children[0].header, true);
+  assert.equal(nodes[0].children[0].children[0].colSpan, 2);
+  assert.equal(nodes[0].children[1].children[0].children.length, 2);
+  const saved = richText.parseDocument(JSON.stringify(nodes));
+  const html = slateToHtml(saved);
+  assert.ok(html.includes('<table'));
+  assert.ok(html.includes('<tbody><tr><th colspan="2"'));
+  assert.ok(html.includes('<strong>Heading</strong>'));
+  assert.ok(html.includes('rowspan="2"'));
+  assert.ok(html.includes('Second'));
+});
+test('empty pasted cells stay editable and unsafe cell content is discarded', () => {
+  const nodes = deserialize(element('TABLE', [element('TR', [
+    element('TD'), element('TD', [element('SCRIPT', [text('bad')]), element('A', [text('Safe text')], { href: 'javascript:bad()' })]),
+  ])]));
+  assert.deepEqual(nodes[0].children[0].children[0].children, [{ type: 'paragraph', children: [{ text: '' }] }]);
+  const html = slateToHtml(nodes);
+  assert.ok(!html.includes('bad'));
+  assert.ok(html.includes('Safe text'));
+});

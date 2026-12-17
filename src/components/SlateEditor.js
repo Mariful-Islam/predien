@@ -2,44 +2,15 @@
 
 import React, { useCallback, useMemo } from 'react'
 import { Slate, Editable, withReact, useSlate } from 'slate-react'
-import { createEditor, Editor, Element, Transforms, Text } from 'slate'
+import { createEditor, Editor, Element, Transforms, Text, Path } from 'slate'
 import { withHistory } from 'slate-history'
-import { TbArrowBackUp, TbArrowForwardUp, TbBold, TbItalic, TbUnderline, TbStrikethrough, TbCode, TbTypography, TbH1, TbH2, TbH3, TbList, TbListNumbers, TbQuote, TbSourceCode, TbAlignLeft, TbAlignCenter, TbAlignRight, TbLink, TbUnlink, TbPhotoPlus, TbClearFormatting } from 'react-icons/tb'
+import { TbArrowBackUp, TbArrowForwardUp, TbBold, TbItalic, TbUnderline, TbStrikethrough, TbCode, TbTypography, TbH1, TbH2, TbH3, TbList, TbListNumbers, TbQuote, TbSourceCode, TbAlignLeft, TbAlignCenter, TbAlignRight, TbLink, TbUnlink, TbPhotoPlus, TbClearFormatting, TbTable, TbRowInsertBottom, TbColumnInsertRight, TbTrash } from 'react-icons/tb'
+import { deserialize } from '@/lib/rich-text-paste'
 import { parseDocument, safeContentUrl } from '@/lib/rich-text'
 
 const lists = ['bulleted-list', 'numbered-list']
-const blocks = { P: 'paragraph', DIV: 'paragraph', H1: 'heading-one', H2: 'heading-two', H3: 'heading-three', H4: 'heading-three', H5: 'heading-three', H6: 'heading-three', BLOCKQUOTE: 'block-quote', UL: 'bulleted-list', OL: 'numbered-list', LI: 'list-item' }
 
-// Import only meaningful document structure; discard scripts, styles and source fonts.
-function deserialize(node, marks = {}) {
-  if (node.nodeType === 3) return [{ text: node.textContent.replace(/\u00a0/g, ' '), ...marks }]
-  if (node.nodeType !== 1 || ['SCRIPT', 'STYLE', 'NOSCRIPT', 'IFRAME'].includes(node.nodeName)) return []
-  const tag = node.nodeName
-  if (tag === 'BR') return [{ text: '\n', ...marks }]
-  const next = { ...marks }
-  if (['STRONG', 'B'].includes(tag) || Number(node.style.fontWeight) >= 600 || node.style.fontWeight === 'bold') next.bold = true
-  if (['EM', 'I'].includes(tag) || node.style.fontStyle === 'italic') next.italic = true
-  if (tag === 'U' || node.style.textDecoration.includes('underline')) next.underline = true
-  if (['S', 'DEL', 'STRIKE'].includes(tag)) next.strikethrough = true
-  if (tag === 'CODE') next.code = true
-  if (tag === 'PRE') return [{ type: 'code-block', children: [{ type: 'code-line', children: [{ text: node.textContent }] }] }]
-  if (tag === 'IMG') {
-    const url = safeContentUrl(node.getAttribute('src'), true)
-    return url ? [{ type: 'image', url, alt: node.getAttribute('alt') || '', children: [{ text: '' }] }] : []
-  }
-  let children = Array.from(node.childNodes).flatMap(child => deserialize(child, next))
-  if (!children.length) children = [{ text: '' }]
-  if (tag === 'A') {
-    const url = safeContentUrl(node.getAttribute('href'))
-    return url ? [{ type: 'link', url, children }] : children
-  }
-  if (tag === 'DIV' && children.some(child => child.type && child.type !== 'link' && child.type !== 'image')) return children
-  if (blocks[tag]) {
-    const align = ['left', 'center', 'right', 'justify'].includes(node.style.textAlign) ? node.style.textAlign : undefined
-    return [{ type: blocks[tag], ...(align ? { align } : {}), children }]
-  }
-  return children
-}
+
 
 function withRichPaste(editor) {
   const { insertData, isInline, isVoid } = editor
@@ -76,8 +47,8 @@ function withRichPaste(editor) {
 function toggleBlock(editor, type) {
   const [active] = Editor.nodes(editor, { match: n => Element.isElement(n) && n.type === type })
   Transforms.unwrapNodes(editor, { match: n => Element.isElement(n) && lists.includes(n.type), split: true })
-  Transforms.setNodes(editor, { type: active ? 'paragraph' : lists.includes(type) ? 'list-item' : type }, { match: n => Element.isElement(n) && Editor.isBlock(editor, n) && !editor.isVoid(n) })
-  if (!active && lists.includes(type)) Transforms.wrapNodes(editor, { type, children: [] })
+  Transforms.setNodes(editor, { type: active ? 'paragraph' : lists.includes(type) ? 'list-item' : type }, { match: n => Element.isElement(n) && Editor.isBlock(editor, n) && !editor.isVoid(n) && !['table', 'table-row', 'table-cell'].includes(n.type) && n.children.some(Text.isText) })
+  if (!active && lists.includes(type)) Transforms.wrapNodes(editor, { type, children: [] }, { match: n => n.type === 'list-item' })
 }
 
 const toolIcons = {
@@ -86,6 +57,7 @@ const toolIcons = {
   Text: TbTypography, H1: TbH1, H2: TbH2, H3: TbH3, Bullets: TbList,
   Numbered: TbListNumbers, Quote: TbQuote, 'Code block': TbSourceCode,
   'Align left': TbAlignLeft, 'Align center': TbAlignCenter, 'Align right': TbAlignRight,
+  'Insert table': TbTable, 'Add row': TbRowInsertBottom, 'Add column': TbColumnInsertRight, 'Delete table': TbTrash,
   Link: TbLink, Unlink: TbUnlink, Image: TbPhotoPlus, 'Clear formatting': TbClearFormatting,
 }
 
@@ -102,6 +74,21 @@ function Tool({ label, active, action, disabled = false }) {
 function Toolbar() {
   const editor = useSlate()
   const marks = Editor.marks(editor) || {}
+  const [table] = Editor.nodes(editor, { match: n => n.type === 'table' })
+  const cell = () => ({ type: 'table-cell', children: [{ type: 'paragraph', children: [{ text: '' }] }] })
+  const insertTable = () => {
+    const rows = window.prompt('Number of rows (1–20):', '3')
+    if (rows === null) return
+    const columns = window.prompt('Number of columns (1–20):', '3')
+    if (columns === null) return
+    const count = value => /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 20
+    if (!count(rows) || !count(columns)) return
+    const node = { type: 'table', children: Array.from({ length: Number(rows) }, () => ({ type: 'table-row', children: Array.from({ length: Number(columns) }, cell) })) }
+    const [block] = Editor.nodes(editor, { match: n => Element.isElement(n) && Editor.isBlock(editor, n), mode: 'highest' })
+    const at = block ? Path.next(block[1]) : [editor.children.length]
+    Transforms.insertNodes(editor, [node, { type: 'paragraph', children: [{ text: '' }] }], { at })
+    Transforms.select(editor, Editor.start(editor, at))
+  }
   const mark = type => marks[type] ? Editor.removeMark(editor, type) : Editor.addMark(editor, type, true)
   const addLink = () => {
     const input = window.prompt('Link URL (https://…):')
@@ -122,6 +109,18 @@ function Toolbar() {
     {['bold', 'italic', 'underline', 'strikethrough', 'code'].map(type => <Tool key={type} label={type} active={!!marks[type]} action={() => mark(type)} />)}
     {[['paragraph', 'Text'], ['heading-one', 'H1'], ['heading-two', 'H2'], ['heading-three', 'H3'], ['bulleted-list', 'Bullets'], ['numbered-list', 'Numbered'], ['block-quote', 'Quote'], ['code-block', 'Code block']].map(([type, label]) => <Tool key={type} label={label} active={!!Array.from(Editor.nodes(editor, { match: n => Element.isElement(n) && n.type === type })).length} action={() => toggleBlock(editor, type)} />)}
     {['left', 'center', 'right'].map(align => <Tool key={align} label={`Align ${align}`} action={() => Transforms.setNodes(editor, { align }, { match: n => Element.isElement(n) && Editor.isBlock(editor, n) })} />)}
+    <Tool label="Insert table" disabled={!!table} action={insertTable} />
+    <Tool label="Add row" disabled={!table} action={() => {
+      const [row] = Editor.nodes(editor, { match: n => n.type === 'table-row' })
+      if (row) Transforms.insertNodes(editor, { type: 'table-row', children: row[0].children.map(() => cell()) }, { at: Path.next(row[1]) })
+    }} />
+    <Tool label="Add column" disabled={!table} action={() => {
+      const [current] = Editor.nodes(editor, { match: n => n.type === 'table-cell' })
+      if (current) Editor.withoutNormalizing(editor, () => {
+        table[0].children.forEach((row, index) => Transforms.insertNodes(editor, cell(), { at: [...table[1], index, Math.min(current[1].at(-1) + 1, row.children.length)] }))
+      })
+    }} />
+    <Tool label="Delete table" disabled={!table} action={() => Transforms.removeNodes(editor, { at: table[1] })} />
     <Tool label="Link" action={addLink} />
     <Tool label="Unlink" action={() => Transforms.unwrapNodes(editor, { match: n => Element.isElement(n) && n.type === 'link', split: true })} />
     <Tool label="Image" action={() => {
@@ -142,6 +141,12 @@ function Toolbar() {
 function RenderElement({ attributes, children, element }) {
   const props = { ...attributes, style: { textAlign: element.align } }
   switch (element.type) {
+    case 'table': return <div {...attributes} className="my-4 overflow-x-auto"><table className="w-full border-collapse"><tbody>{children}</tbody></table></div>
+    case 'table-row': return <tr {...props}>{children}</tr>
+    case 'table-cell': {
+      const Tag = element.header ? 'th' : 'td'
+      return <Tag {...props} colSpan={element.colSpan || 1} rowSpan={element.rowSpan || 1} className={`h-auto min-w-[100px] border border-stone-300 px-3 py-1.5 align-top leading-snug [&_p]:my-0 [&_p]:leading-snug ${element.header ? 'bg-stone-100 font-semibold' : ''}`}>{children}</Tag>
+    }
     case 'heading-one': return <h1 {...props} className="mb-3 mt-6 text-3xl font-bold">{children}</h1>
     case 'heading-two': return <h2 {...props} className="mb-3 mt-5 text-2xl font-bold">{children}</h2>
     case 'heading-three': return <h3 {...props} className="mb-2 mt-4 text-xl font-semibold">{children}</h3>
@@ -180,6 +185,28 @@ export default function SlateEditor({ onChange, value }) {
         style={{ minHeight: 400, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', wordBreak: 'normal' }}
         className="w-full min-w-0 max-w-full max-h-[70vh] overflow-x-hidden overflow-y-auto px-5 py-6 leading-relaxed text-stone-800 outline-none sm:px-7"
         onKeyDown={event => {
+          const [cell] = Editor.nodes(editor, { match: n => n.type === 'table-cell' })
+          if (cell && event.key === 'Tab') {
+            event.preventDefault()
+            const [table] = Editor.nodes(editor, { match: n => n.type === 'table' })
+            const cells = Array.from(Editor.nodes(editor, { at: table[1], match: n => n.type === 'table-cell' }))
+            const index = cells.findIndex(([, path]) => Path.equals(path, cell[1]))
+            const next = cells[index + (event.shiftKey ? -1 : 1)]
+            if (next) Transforms.select(editor, Editor.start(editor, next[1]))
+            else if (!event.shiftKey) {
+              const at = [...table[1], table[0].children.length]
+              Transforms.insertNodes(editor, { type: 'table-row', children: table[0].children.at(-1).children.map(() => ({ type: 'table-cell', children: [{ type: 'paragraph', children: [{ text: '' }] }] })) }, { at })
+              Transforms.select(editor, Editor.start(editor, at))
+            }
+            return
+          }
+          if (cell && editor.selection && ['Backspace', 'Delete'].includes(event.key)) {
+            const boundary = event.key === 'Backspace' ? Editor.isStart : Editor.isEnd
+            if (boundary(editor, editor.selection.anchor, cell[1]) && boundary(editor, editor.selection.focus, cell[1])) {
+              event.preventDefault()
+              return
+            }
+          }
           if (event.key === 'Enter') {
             const [block] = Editor.nodes(editor, { match: n => Element.isElement(n) && Editor.isBlock(editor, n), mode: 'lowest' })
             if (event.shiftKey) {
@@ -202,6 +229,6 @@ export default function SlateEditor({ onChange, value }) {
           }
         }} />
     </Slate>
-    <p className="m-0 max-w-full border-t border-stone-100 bg-stone-50/60 px-4 py-3 text-xs leading-relaxed text-stone-400">Paste from Word, Google Docs or a webpage to keep headings, lists, links and emphasis. Use H2/H3 headings to build the article contents automatically.</p>
+    <p className="m-0 max-w-full border-t border-stone-100 bg-stone-50/60 px-4 py-3 text-xs leading-relaxed text-stone-400">Paste from Word, Google Docs or a webpage to keep tables, headings, lists, links and emphasis. Use Tab to move between table cells. Use H2/H3 headings to build the article contents automatically.</p>
   </div>
 }

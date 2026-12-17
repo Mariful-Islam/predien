@@ -29,6 +29,13 @@ function serializeNode(node: any): string {
     return `<${tag}${node.id ? ` id="${escapeHtml(node.id)}"` : ""}${alignment} class="${heading === 2 ? "text-xl" : "text-2xl"} font-semibold mt-8 mb-4 scroll-mt-32">${children}</${tag}>`;
   }
   switch (node.type) {
+    case "table": return `<div class="my-6 overflow-x-auto"><table class="w-full border-collapse"><tbody>${children}</tbody></table></div>`;
+    case "table-row": return `<tr>${children}</tr>`;
+    case "table-cell": {
+      const tag = node.header ? "th" : "td";
+      const span = (value: unknown) => Math.min(100, Math.max(1, Math.floor(Number(value)) || 1));
+      return `<${tag} colspan="${span(node.colSpan)}" rowspan="${span(node.rowSpan)}"${alignment} class="h-auto min-w-[100px] border border-stone-300 px-3 py-1.5 align-top leading-snug [&_p]:my-0 [&_p]:leading-snug${node.header ? " bg-stone-100 font-semibold" : ""}">${children}</${tag}>`;
+    }
     case "paragraph": return `<p${alignment} class="mt-2 mb-6 leading-relaxed">${children}</p>`;
     case "block-quote": return `<blockquote${alignment} class="my-6 border-l-4 border-blue-500 pl-5 italic">${children}</blockquote>`;
     case "list-item": return `<li${alignment} class="my-2">${children}</li>`;
