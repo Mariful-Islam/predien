@@ -8,7 +8,6 @@ import Button from "@/components/Button";
 import { BsChevronBarLeft } from "react-icons/bs";
 import { FaChevronLeft } from "react-icons/fa";
 
-const API_URL = process.env.NODE_ENV === "production" ? "https://predien.vercel.app" : "http://localhost:3000"
 
 
 function Edit() {
@@ -17,12 +16,13 @@ function Edit() {
   // 3. Extract slug from router.query
   const { slug } = router.query;
 
+  const [error, setError] = React.useState("");
   const [formData, setFormData] = React.useState<any>();
 
   // 4. Wrapped getBlog in useCallback or passed slug as an argument
   // to prevent dependency array issues in useEffect
   const getBlog = (currentSlug: string) => {
-    fetch(`${API_URL}/api/topics/${currentSlug}`)
+    fetch(`/api/topics/${currentSlug}`)
       .then((res) => res.json())
       .then((data) => {
         setFormData(data);
@@ -40,23 +40,24 @@ function Edit() {
 
 
   const handleUpdate = () => {
-    fetch(`${API_URL}/api/topics/${slug}`, {
+    setError("");
+    fetch(`/api/topics/${slug}`, {
       method: "PUT",
       headers: {
         "Content-Type": "application/json",
       },
       body: JSON.stringify(formData),
     })
-      .then((res) => res.json())
-      .then((data) => {
-        // 5. Navigate to the blogs list page after successful update
+      .then(async res => {
+        if (!res.ok) throw new Error((await res.json()).message);
         router.push("/admin/topics");
       })
-      .catch((e) => console.log(e));
+      .catch(error => setError(error.message));
   };
 
   return (
     <AdminLayout>
+      {error && <p role="alert" className="mb-4 text-red-600">{error}</p>}
       <button
         onClick={() => router.back()}
         className="text-blue-500 ring-blue-500 hover:ring-b flex items-center gap-2 mb-4"
@@ -70,7 +71,7 @@ function Edit() {
             fields={[
               "name",
               "slug@name",
-              "short_description",
+              "short_description", "parentCategory",
               "meta{title,description,keywords}",
             ]}
             edit={formData}

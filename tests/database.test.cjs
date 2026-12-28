@@ -154,3 +154,24 @@ test('late import failures roll back all collections and the audit archive; none
     assert.equal((await createRepository('Product', db).list()).length, 1);
   } finally { await db.close(); }
 });
+
+test('category hierarchy and filtered blog pagination are enforced in Postgres', async () => {
+  const db = await database();
+  try {
+    const topics = createRepository('Topic', db);
+    const blogs = createRepository('Blog', db);
+    const root = await topics.create({ name: 'Root', slug: 'root' });
+    const child = await topics.create({ name: 'Child', slug: 'child', parent: root._id });
+    const leaf = await topics.create({ name: 'Leaf', slug: 'leaf', parent: child._id });
+    await assert.rejects(topics.create({ name: 'Too deep', slug: 'too-deep', parent: leaf._id }), { code: '23514' });
+    await assert.rejects(topics.update({ _id: root._id }, { parent: leaf._id }), { code: '23514' });
+    for (let index = 0; index < 13; index++) {
+      await blogs.create({ title: `Example ${index}`, slug: `example-${index}`, description: 'Article', topic: leaf._id });
+    }
+    await blogs.create({ title: 'Example outside filter', slug: 'outside-filter', description: 'Article' });
+    const filter = { topic: [leaf._id, child._id] };
+    assert.equal(await blogs.count('example', filter), 13);
+    assert.equal((await blogs.list(filter, { search: 'example', limit: 12 })).length, 12);
+    assert.equal((await blogs.list(filter, { search: 'example', limit: 12, offset: 12 })).length, 1);
+  } finally { await db.close(); }
+});

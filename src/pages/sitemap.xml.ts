@@ -39,14 +39,15 @@ export const getServerSideProps: GetServerSideProps = async ({ res }) => {
       { entity: "Topic", route: "blog/category" },
     ];
     const results = await Promise.allSettled(sources.map(async ({ entity, route }) => {
-      const items = await createRepository(entity).list();
+      const items = await createRepository(entity).list({}, { exclude: ["description", "meta", "image", "keywords"] });
       return items.filter((item: any) => item.slug).map((item: any) => ({
         url: `/${route}/${encodeURIComponent(item.slug)}`,
         lastmod: item.updatedAt || item.date || item.post_date || undefined,
         changefreq: "weekly", priority: 0.7,
       }));
     }));
-    const dynamicPages = results.flatMap(result => result.status === "fulfilled" ? result.value : []);
+    const dynamicPages = new Map(results.flatMap(result => result.status === "fulfilled" ? result.value : [])
+      .map(page => [page.url, page]));
     const BASE_URL = SITE_URL;
 
     const sitemap = new SitemapStream({ hostname: BASE_URL });

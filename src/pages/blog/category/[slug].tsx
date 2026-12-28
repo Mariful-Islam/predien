@@ -1,3 +1,4 @@
+import { ListingControls, ListingPagination, type ListingState } from "@/components/Blog/ListingControls";
 import { loadBlogListing } from "@/lib/blog-server";
 import { SITE_URL, jsonLd } from "@/lib/seo";
 import Footer from "@/components/Footer";
@@ -59,6 +60,9 @@ type CategoryData = {
 type CategoryPageProps = {
   data: BlogItem[];
   category: CategoryData;
+  pagination?: ListingState;
+  children?: { slug: string; name: string }[];
+  parent?: { slug: string; name: string } | null;
   canonicalUrl: string;
   unavailable?: boolean;
 };
@@ -244,8 +248,8 @@ function BlogCard({ item, index }: { item: BlogItem; index: number }) {
           )}
 
           <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-5 dark:border-slate-800">
-            <span className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-600 dark:text-blue-500">
-              Read Article
+            <span aria-hidden="true" className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-600 dark:text-blue-500">
+              Read article
             </span>
 
             <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-slate-950 text-white transition-all duration-300 group-hover:bg-blue-600 dark:bg-white dark:text-slate-950 dark:group-hover:bg-blue-500 dark:group-hover:text-white">
@@ -261,9 +265,13 @@ function BlogCard({ item, index }: { item: BlogItem; index: number }) {
 export default function BlogCategoryPage({
   data,
   category,
+  pagination,
+  children = [],
+  parent,
   canonicalUrl,
   unavailable = false,
 }: CategoryPageProps) {
+  const path = `/blog/category/${encodeURIComponent(category.slug)}`;
   const posts = removeDuplicatePosts(data || []);
 
   const siteOrigin = (() => {
@@ -279,7 +287,7 @@ export default function BlogCategoryPage({
     category?.description ||
     `Explore ${categoryName} articles, technical guides, software insights, and practical engineering ideas from Predien.`;
 
-  const pageTitle = `${categoryName} Articles | Predien Engineering Journal`;
+  const pageTitle = `${categoryName} Articles${pagination && pagination.page > 1 ? ` (Page ${pagination.page})` : ""} | Predien Engineering Journal`;
   const ogImage = makeAbsoluteUrl(blogHero.src, siteOrigin);
 
   const collectionSchema = {
@@ -339,7 +347,7 @@ export default function BlogCategoryPage({
         <meta name="description" content={categoryDescription} />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
 
-        {unavailable && <meta name="robots" content="noindex, nofollow" key="robots" />}
+        {(unavailable || pagination?.search || pagination?.filter || pagination?.order === "asc") && <meta name="robots" content="noindex, follow" key="robots" />}
 
         <meta property="og:type" content="website" />
         <meta property="og:title" content={pageTitle} />
@@ -386,6 +394,10 @@ export default function BlogCategoryPage({
               Back to Blog
             </Link>
 
+            {parent && <Link className="mb-5 block underline" href={`/blog/category/${encodeURIComponent(parent.slug)}`}>{parent.name}</Link>}
+            {children.length > 0 && <nav aria-label="Subcategories" className="mb-6 flex flex-wrap gap-4">
+              {children.map(child => <Link className="underline" key={child.slug} href={`/blog/category/${encodeURIComponent(child.slug)}`}>{child.name}</Link>)}
+            </nav>}
             <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-end">
               <div className="lg:col-span-8">
                 <div className="mb-5 inline-flex items-center gap-2 rounded-full bg-blue-50 px-4 py-2 text-[10px] font-black uppercase tracking-[0.2em] text-blue-600 dark:bg-blue-950/40 dark:text-blue-400">
@@ -411,12 +423,7 @@ export default function BlogCategoryPage({
                     <FiArrowRight />
                   </a>
 
-                  <Link
-                    href="/blog"
-                    className="inline-flex items-center gap-3 rounded-full border border-slate-200 px-7 py-4 text-sm font-black uppercase tracking-[0.14em] text-slate-700 transition-all hover:border-blue-600 hover:text-blue-600 dark:border-slate-800 dark:text-slate-300"
-                  >
-                    All Journals
-                  </Link>
+
                 </div>
               </div>
 
@@ -429,7 +436,7 @@ export default function BlogCategoryPage({
                   <div className="mt-5 grid grid-cols-2 gap-3">
                     <div className="rounded-2xl bg-white p-4 dark:bg-[#090d16]">
                       <p className="text-2xl font-black text-slate-950 dark:text-white">
-                        {posts.length}
+                        {pagination?.total ?? posts.length}
                       </p>
                       <p className="mt-1 text-[10px] font-black uppercase tracking-widest text-slate-400">
                         Articles
@@ -469,7 +476,7 @@ export default function BlogCategoryPage({
               </div>
 
               <p className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-400">
-                {posts.length} Publications
+                {pagination?.total ?? posts.length} Publications
               </p>
             </div>
 
@@ -480,6 +487,7 @@ export default function BlogCategoryPage({
               </div>
             )}
 
+            {pagination && <ListingControls path={path} state={pagination} filters={children} />}
             {posts.length > 0 ? (
               <div className="grid grid-cols-2 gap-2 md:gap-5 md:grid-cols-3 xl:grid-cols-4">
                 {posts.map((item, index) => (
@@ -497,8 +505,7 @@ export default function BlogCategoryPage({
                 </h3>
 
                 <p className="mx-auto mt-3 max-w-xl text-sm font-medium leading-relaxed text-slate-500 dark:text-slate-400">
-                  No published articles are available under {categoryName} yet.
-                  Explore all journal posts instead.
+                  {pagination?.search || pagination?.filter ? "No articles match these filters." : `No articles have been published under ${categoryName} yet.`}
                 </p>
 
                 <Link
@@ -509,40 +516,10 @@ export default function BlogCategoryPage({
                 </Link>
               </div>
             )}
+            {pagination && <ListingPagination path={path} state={pagination} />}
           </div>
         </section>
 
-        <section className="bg-white py-16 dark:bg-[#020617]">
-          <div className="mx-auto max-w-[1200px] px-6 text-center md:px-8">
-            <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-2xl text-blue-600 dark:bg-blue-950/40 dark:text-blue-400">
-              <FiBookOpen />
-            </div>
-
-            <p className="mb-3 text-[10px] font-black uppercase tracking-[0.35em] text-blue-600 dark:text-blue-500">
-              Keep Learning
-            </p>
-
-            <h2 className="mx-auto max-w-3xl text-4xl font-black tracking-tighter text-slate-950 dark:text-white md:text-5xl">
-              Explore more engineering insights
-              <span className="text-blue-600 dark:text-blue-500">.</span>
-            </h2>
-
-            <p className="mx-auto mt-5 max-w-2xl text-base font-medium leading-relaxed text-slate-500 dark:text-slate-400">
-              Browse all Predien journal articles to discover more technical
-              guides, architecture ideas, and digital product insights.
-            </p>
-
-            <div className="mt-8">
-              <Link
-                href="/blog"
-                className="inline-flex items-center gap-3 rounded-full bg-blue-600 px-7 py-4 text-sm font-black uppercase tracking-[0.14em] text-white transition-all hover:-translate-y-0.5 hover:bg-blue-700 hover:shadow-xl hover:shadow-blue-600/20"
-              >
-                Visit Engineering Journal
-                <FiArrowRight />
-              </Link>
-            </div>
-          </div>
-        </section>
       </main>
 
       <Footer />
@@ -550,17 +527,16 @@ export default function BlogCategoryPage({
   );
 }
 
-export async function getServerSideProps({ params, res }: GetServerSidePropsContext) {
+export async function getServerSideProps({ params, res, query }: GetServerSidePropsContext) {
   const slug = params?.slug;
   if (typeof slug !== "string") return { notFound: true };
   const canonicalUrl = `${SITE_URL}/blog/category/${encodeURIComponent(slug)}`;
   try {
-    const { posts, topics } = await loadBlogListing(slug);
-    const topic = topics.find((item: any) => item.slug === slug);
+    const { posts, category: topic, pagination, children, parent } = await loadBlogListing(slug, query);
     if (!topic) return { notFound: true };
     const category = { name: topic.name, slug: topic.slug, description: topic.short_description || "" };
     res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=600");
-    return { props: { data: posts, category, canonicalUrl, unavailable: false } };
+    return { props: { data: posts, category, pagination, children, parent, canonicalUrl: canonicalUrl + (pagination.page > 1 ? `?page=${pagination.page}` : ""), unavailable: false } };
   } catch {
     res.statusCode = 503;
     res.setHeader("Cache-Control", "private, no-store");

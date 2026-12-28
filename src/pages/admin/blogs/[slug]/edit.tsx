@@ -1,4 +1,5 @@
-import { Skeleton } from "@/components/ui/skeleton";
+import BacklinkReport from "@/components/admin/BacklinkReport";
+import Spinner from "@/components/Spinner";
 import React from "react";
 // 1. Changed import from 'next/navigation' to 'next/router'
 import { useRouter } from "next/router";
@@ -7,9 +8,7 @@ import Form from "@/components/Form";
 import Button from "@/components/Button";
 import { BsChevronBarLeft } from "react-icons/bs";
 import { FaChevronLeft } from "react-icons/fa";
-import { useTopicContext } from "@/context/TopicContext";
 
-const API_URL = process.env.NODE_ENV === "production" ? "https://predien.vercel.app" : "http://localhost:3000"
 
 
 function Edit() {
@@ -18,17 +17,21 @@ function Edit() {
   // 3. Extract slug from router.query
   const { slug } = router.query;
 
+  const [error, setError] = React.useState("");
   const [formData, setFormData] = React.useState<any>();
 
   // 4. Wrapped getBlog in useCallback or passed slug as an argument
   // to prevent dependency array issues in useEffect
   const getBlog = (currentSlug: string) => {
-    fetch(`${API_URL}/api/blogs/${currentSlug}`)
-      .then((res) => res.json())
+    fetch(`/api/blogs/${encodeURIComponent(currentSlug)}`)
+      .then(async res => {
+        if (!res.ok) throw new Error((await res.json()).message);
+        return res.json();
+      })
       .then((data) => {
         setFormData(data);
       })
-      .catch((e) => console.log(e));
+      .catch(error => setError(error.message));
   };
 
   React.useEffect(() => {
@@ -41,28 +44,28 @@ function Edit() {
 
 
   const handleUpdate = () => {
-    fetch(`${API_URL}/api/blogs/${slug}`, {
+    setError("");
+    fetch(`/api/blogs/${encodeURIComponent(String(slug))}`, {
       method: "PUT",
       headers: {
         "Content-Type": "application/json",
       },
       body: JSON.stringify(formData),
     })
-      .then((res) => res.json())
-      .then((data) => {
-        // 5. Navigate to the blogs list page after successful update
+      .then(async res => {
+        if (!res.ok) throw new Error((await res.json()).message);
         router.push("/admin/blogs");
       })
-      .catch((e) => console.log(e));
+      .catch(error => setError(error.message));
   };
 
 
-  const {topics} = useTopicContext()
 
 
 
   return (
     <AdminLayout>
+      {error && <p role="alert" className="mb-4 text-red-600">{error}</p>}
       <button
         onClick={() => router.back()}
         className="text-blue-500 flex items-center gap-2 mb-4 text-sm border-b-2"
@@ -77,20 +80,23 @@ function Edit() {
               "title",
               "slug@title",
               "description",
+              "blogKeywords",
               "meta{title,description,keywords}",
-              `topic*select>${topics.map((t: any) => `${t._id}:${t.name}`).join(",")}`,
+              "blogCategory",
             ]}
             edit={formData}
             onChangeFields={(data) =>
               setFormData((prev: any) => ({ ...prev, ...data }))
             }
             onSubmit={handleUpdate}
+            editorPageScroll
             submitBtnName="Update"
           />
         ) : (
-          <div role="status" aria-label="Loading form" className="space-y-5"><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" /><Skeleton className="h-48 w-full" /></div>
+          <div className="grid min-h-56 place-items-center"><Spinner label="Loading article…" /></div>
         )}
       </div>
+      {typeof slug === "string" && formData && <BacklinkReport key={slug} slug={slug} />}
     </AdminLayout>
   );
 }

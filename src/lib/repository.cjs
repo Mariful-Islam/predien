@@ -51,12 +51,23 @@ function createRepository(name, db = runtimeDb) {
   function where(filter, values) {
     const clauses = Object.entries(filter).map(([field, value]) => {
       const column = checked(field);
+      if (Array.isArray(value)) {
+        values.push(value);
+        return `${column} = ANY($${values.length}::text[])`;
+      }
       if (value === null) return `${column} IS NULL`;
       if (typeof value !== 'string' && typeof value !== 'number') throw new Error('Invalid filter value');
       values.push(value);
       return `${column} = $${values.length}`;
     });
     return clauses.length ? ` WHERE ${clauses.join(' AND ')}` : '';
+  }
+  function withSearch(clause, values, search) {
+    if (!search) return clause;
+    const columns = ['name', 'title', 'job_title', 'project_name', 'slug', 'short_description', 'description', 'review']
+      .filter(field => fields.includes(field)).map(checked);
+    values.push(search);
+    return `${clause}${clause ? ' AND' : ' WHERE'} strpos(lower(concat_ws(' ', ${columns.join(', ')})), lower($${values.length})) > 0`;
   }
   function validate(data, partial = false) {
     for (const field of entity.required || []) {
@@ -66,14 +77,13 @@ function createRepository(name, db = runtimeDb) {
     if ('star' in data && (data.star < 1 || data.star > 5)) throw new Error('star must be between 1 and 5');
   }
   return {
+    /** @param {Record<string, any>} filter
+     * @param {{exclude?: string[], search?: string, sortBy?: string, order?: string, limit?: number, offset?: number}} options
+     */
     async list(filter = {}, { exclude = [], search = '', sortBy = '_id', order = 'asc', limit, offset = 0 } = {}) {
       const values = [];
       let clause = where(filter, values);
-      if (search) {
-        // strpos performs literal substring search: %, _, and regex syntax stay literal.
-        values.push(search);
-        clause += `${clause ? ' AND' : ' WHERE'} strpos(lower("name"), lower($${values.length})) > 0`;
-      }
+      clause = withSearch(clause, values, search);
       const columns = fields.filter((field) => !exclude.includes(field)).map(quote).join(', ');
       let sql = `SELECT ${columns} FROM ${entity.table}${clause} ORDER BY ${checked(sortBy)} ${order === 'desc' ? 'DESC' : 'ASC'}, "_id" ASC`;
       if (limit !== undefined) {
@@ -83,16 +93,16 @@ function createRepository(name, db = runtimeDb) {
       }
       return (await db.query(sql, values)).rows;
     },
-    async count(search = '') {
-      const values = search ? [search] : [];
-      const clause = search ? ' WHERE strpos(lower("name"), lower($1)) > 0' : '';
+    async count(search = '', filter = {}) {
+      const values = [];
+      const clause = withSearch(where(filter, values), values, search);
       return Number((await db.query(`SELECT count(*) AS count FROM ${entity.table}${clause}`, values)).rows[0].count);
     },
     async get(filter, { populateTopic = false } = {}) {
       const values = [];
       const clause = where(filter, values);
       if (!clause) throw new Error('A lookup filter is required');
-      const row = (await db.query(`SELECT * FROM ${entity.table}${clause} ORDER BY "_id" LIMIT 1`, values)).rows[0] || null;
+      const row = (await db.query(`SELECT ${fields.map(quote).join(', ')} FROM ${entity.table}${clause} ORDER BY "_id" LIMIT 1`, values)).rows[0] || null;
       if (row && populateTopic && name === 'Blog') {
         row.topic = row.topic ? await createRepository('Topic', db).get({ _id: row.topic }) : null;
       }
@@ -105,7 +115,7 @@ function createRepository(name, db = runtimeDb) {
       if (importing && !input._id) throw new Error('Source record has no ID');
       const keys = Object.keys(data);
       const values = keys.map((field) => field === 'meta' && data[field] !== null ? JSON.stringify(data[field]) : data[field]);
-      const result = await db.query(`INSERT INTO ${entity.table} (${keys.map(quote).join(', ')}) VALUES (${keys.map((field, index) => placeholder(field, index + 1)).join(', ')}) RETURNING *`, values);
+      const result = await db.query(`INSERT INTO ${entity.table} (${keys.map(quote).join(', ')}) VALUES (${keys.map((field, index) => placeholder(field, index + 1)).join(', ')}) RETURNING ${fields.map(quote).join(', ')}`, values);
       return result.rows[0];
     },
     async update(filter, input) {
@@ -118,7 +128,7 @@ function createRepository(name, db = runtimeDb) {
       const clause = where(filter, values);
       if (!clause) throw new Error('An update filter is required');
       // Match the former findOneAndUpdate behavior even for non-unique slugs.
-      const result = await db.query(`UPDATE ${entity.table} SET ${keys.map((field, index) => `${checked(field)} = ${placeholder(field, index + 1)}`).join(', ')} WHERE "_id" = (SELECT "_id" FROM ${entity.table}${clause} ORDER BY "_id" LIMIT 1) RETURNING *`, values);
+      const result = await db.query(`UPDATE ${entity.table} SET ${keys.map((field, index) => `${checked(field)} = ${placeholder(field, index + 1)}`).join(', ')} WHERE "_id" = (SELECT "_id" FROM ${entity.table}${clause} ORDER BY "_id" LIMIT 1) RETURNING ${fields.map(quote).join(', ')}`, values);
       return result.rows[0] || null;
     },
     async remove(filter) {

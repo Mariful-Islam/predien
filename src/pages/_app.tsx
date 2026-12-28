@@ -2,7 +2,8 @@ import { ThemeProvider } from "@/context/ThemeContext";
 import "@/styles/globals.css";
 import type { AppProps } from "next/app";
 import "aos/dist/aos.css";
-import { useEffect } from "react";
+import Spinner from "@/components/Spinner";
+import { useEffect, useState } from "react";
 
 import Head from "next/head";
 import ScrollToTop from "@/components/common/scrollToTop";
@@ -20,7 +21,20 @@ export default function App({
   Component,
   pageProps: { session, ...pageProps },
 }: AppProps) {
-  const { pathname } = useRouter();
+  const { pathname, events } = useRouter();
+  const [blogLoading, setBlogLoading] = useState(false);
+  useEffect(() => {
+    const start = (url: string) => setBlogLoading(/^[/](?:blog|admin[/]blogs)(?:[/#?]|$)/.test(url));
+    const finish = () => setBlogLoading(false);
+    events.on("routeChangeStart", start);
+    events.on("routeChangeComplete", finish);
+    events.on("routeChangeError", finish);
+    return () => {
+      events.off("routeChangeStart", start);
+      events.off("routeChangeComplete", finish);
+      events.off("routeChangeError", finish);
+    };
+  }, [events]);
   const privatePage = pathname.startsWith("/admin") || pathname.includes("/create") || pathname.startsWith("/job/apply") || pathname === "/404";
 
   useEffect(() => {
@@ -50,6 +64,7 @@ export default function App({
   return (
     // Apply the variable and the className to the wrapper
     <div className="font-sans" >
+      {blogLoading && <div className="pointer-events-none fixed bottom-6 left-1/2 z-[210] grid size-12 -translate-x-1/2 place-items-center rounded-full border border-stone-200 bg-white text-slate-900 shadow-lg"><Spinner label="Loading blog…" /></div>}
       <a href="#main-content" className="skip-link">Skip to content</a>
       <Head>
         <title>Predien | Software development agency</title>

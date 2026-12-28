@@ -18,7 +18,7 @@ type TopicProviderProps = {
 
 export const TopicProvider = ({ children }: TopicProviderProps) => {
   const { pathname } = useRouter();
-  const needsData = pathname.startsWith("/admin/blogs") || pathname === "/blog/create";
+  const needsData = pathname.startsWith("/admin/blogs") || pathname.startsWith("/admin/topics") || pathname === "/blog/create";
   const [selectedTopic, setSelectedTopic] = useState<TopicContextType | null>(null);
   const [topics, setTopics] = useState<any[]>([]);
 
@@ -26,7 +26,7 @@ export const TopicProvider = ({ children }: TopicProviderProps) => {
     try {
       const response = await fetch('/api/topics');
       const data = await response.json();
-      setTopics(data);
+      if (response.ok && Array.isArray(data)) setTopics(data);
     } catch (error) {
       console.error('Error fetching topics:', error);
     }
@@ -35,7 +35,7 @@ export const TopicProvider = ({ children }: TopicProviderProps) => {
 
   useEffect(() => {
     if (needsData) fetchTopics();
-  }, [needsData]);
+  }, [needsData, pathname]);
 
 
   

@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from "react";
+import { RecordControls, useRecordList } from "@/components/admin/RecordList";
+import React, { useState } from "react";
 import AdminLayout from "../_layout";
 import Table, { ColumnsProps, TableProps } from "@/components/Table";
-import { BASE_URL } from "@/pages/services/custom-software-development";
 import { IoEyeOutline } from "react-icons/io5";
 import { CiEdit } from "react-icons/ci";
 import ContentView from "@/components/admin/contentView";
@@ -16,7 +16,8 @@ import { useRouter } from "next/navigation";
 
 export default function Project() {
   const router = useRouter();
-  const [projects, setProjects] = useState<any>();
+  const list = useRecordList("projects");
+  const projects = list.items;
   const [View, setView] = useState<any>(null);
   const [dlt, setDlt] = useState<any>(null)
   const [isOpenProjectCreateForm, setIsOpenProjectCreateForm] = useState<boolean>(false)
@@ -69,19 +70,7 @@ export default function Project() {
     },
   ];
 
-  useEffect(() => {
-    fetchProjects();
-  }, []);
-
-  const fetchProjects = async () => {
-    try {
-      const res = await fetch(`${BASE_URL}/api/projects`);
-      const data = await res.json();
-      setProjects(data);
-    } catch {
-      console.log("Error fetch projects!");
-    }
-  };
+  const fetchProjects = list.refresh;
 
   return (
     <AdminLayout>
@@ -92,7 +81,8 @@ export default function Project() {
         </Button>
       </div>
 
-      <Table columns={columns} data={projects} />
+      <RecordControls list={list} />
+      <Table columns={columns} data={projects} loading={list.status === "Loading…"} />
 
       {View && (
         <ContentView

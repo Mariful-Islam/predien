@@ -1,3 +1,4 @@
+import { listQuery, PAGE_SIZE } from "@/lib/list-page";
 import { getServerSession } from 'next-auth/next';
 import { authOptions } from '../auth/[...nextauth]';
 import { getPrisma } from '@/lib/prisma.cjs';
@@ -9,11 +10,16 @@ export default async function handler(req, res) {
     const prisma = getPrisma();
     if (req.method === 'GET') {
       if (!['contact', 'application'].includes(req.query.kind)) return res.status(400).json({ message: 'Invalid submission type' });
-      const page = Number(req.query.page || 1);
-      if (!Number.isSafeInteger(page) || page < 1) return res.status(400).json({ message: 'Invalid page' });
-      const where = { kind: req.query.kind };
+      const { page, search, filter, order } = listQuery(req.query);
+      const where = {
+        kind: req.query.kind,
+        ...(['new', 'reviewed', 'archived'].includes(filter) ? { status: filter } : {}),
+        ...(search ? { OR: ['name', 'email', 'subject', 'message', 'jobTitle'].map(field => ({
+          [field]: { contains: search.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' },
+        })) } : {}),
+      };
       const [items, total] = await prisma.$transaction([
-        prisma.submission.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], take: 25, skip: (page - 1) * 25 }),
+        prisma.submission.findMany({ where, orderBy: [{ createdAt: order }, { id: 'asc' }], take: PAGE_SIZE, skip: (page - 1) * PAGE_SIZE }),
         prisma.submission.count({ where }),
       ]);
       return res.status(200).json({ items, total });

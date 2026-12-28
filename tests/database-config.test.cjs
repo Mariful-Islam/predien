@@ -34,15 +34,15 @@ function fixture(prismaHistory = [], fail = false) {
   };
 }
 test('Prisma-managed schema is adopted without rerunning table creation; reruns are safe', async () => {
-  const db = fixture(['001_initial', '002_import_audit', '003_admins', '004_form_submissions']);
+  const db = fixture(['001_initial', '002_import_audit', '003_admins', '004_form_submissions', '005_topic_hierarchy']);
   await migrate(db); await migrate(db);
   assert.equal(db.scripts.length, 0);
-  assert.equal(db.recorded.size, 4);
+  assert.equal(db.recorded.size, 5);
   assert.ok(db.queries.some(sql => sql.includes('current_schema()')));
 });
 test('fresh databases run migrations and failed DDL rolls back', async () => {
   const fresh = fixture(); await migrate(fresh);
-  assert.equal(fresh.scripts.length, 4);
+  assert.equal(fresh.scripts.length, 5);
   const failed = fixture([], true);
   await assert.rejects(migrate(failed), /DDL failed/);
   assert.equal(failed.queries.at(-1), 'ROLLBACK');

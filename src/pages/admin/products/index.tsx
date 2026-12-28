@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from "react";
+import { RecordControls, useRecordList } from "@/components/admin/RecordList";
+import React, { useState } from "react";
 import AdminLayout from "../_layout";
 import Table, { ColumnsProps } from "@/components/Table";
-import { BASE_URL } from "@/pages/services/custom-software-development";
 import { IoEyeOutline } from "react-icons/io5";
 import ContentView from "@/components/admin/contentView";
 import Button from "@/components/Button";
@@ -15,7 +15,8 @@ import { CiEdit } from "react-icons/ci";
 
 export default function Product() {
   const route = useRouter();
-  const [blogs, setblogs] = useState<any>();
+  const list = useRecordList("products");
+  const blogs = list.items;
   const [View, setView] = useState<any>(null);
   const [dlt, setDlt] = useState<any>(null)
   
@@ -80,19 +81,7 @@ export default function Product() {
     },
   ];
 
-  useEffect(() => {
-    fetchProducts();
-  }, []);
-
-  const fetchProducts = async () => {
-    try {
-      const res = await fetch(`${BASE_URL}/api/products`);
-      const data = await res.json();
-      setblogs(data);
-    } catch {
-      console.log("Error fetch blogs!");
-    }
-  };
+  const fetchProducts = list.refresh;
 
   return (
     <AdminLayout>
@@ -102,7 +91,8 @@ export default function Product() {
         </Button>
       </div>
 
-      <Table columns={columns} data={blogs} />
+      <RecordControls list={list} />
+      <Table columns={columns} data={blogs} loading={list.status === "Loading…"} />
 
       {View && (
         <ContentView

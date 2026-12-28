@@ -6,7 +6,7 @@ import { SITE_URL, jsonLd, excerptFromContent } from "@/lib/seo";
 import type { GetServerSideProps, GetServerSidePropsContext } from "next";
 import Head from "next/head";
 import Link from "next/link";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { GoArrowLeft } from "react-icons/go";
 import { SlCalender } from "react-icons/sl";
 
@@ -32,6 +32,8 @@ type BlogData = {
   updatedAt?: string;
   topic?: Topic;
   keywords?: string[];
+  trail?: { name: string; slug: string }[];
+  related?: { title: string; slug: string }[];
   meta?: {
     title?: string;
     description?: string;
@@ -79,6 +81,9 @@ export default function BlogPage({
   unavailable = false,
 }: BlogPageProps) {
   const [activeHeading, setActiveHeading] = useState("");
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const progressRef = useRef<HTMLDivElement>(null);
+  const contentsNavRef = useRef<HTMLElement>(null);
 
   const siteOrigin = useMemo(() => {
     try {
@@ -88,96 +93,68 @@ export default function BlogPage({
     }
   }, [canonicalUrl]);
 
-  const article = useMemo(() => prepareArticle(parseDocument(data?.description)), [data?.description]);
-  const headings = article.headings;
-  const articleHtml = useMemo(() => slateToHtml(article.document), [article]);
+  const article = useMemo(() => prepareArticle(parseDocument(data?.description), data?.title), [data?.description, data?.title]);
+  const headings = useMemo(() => article.headings.filter(({ level }) => level <= 2), [article]);
+  const articleHtml = useMemo(() => ({ __html: slateToHtml(article.document) }), [article]);
 
   useEffect(() => {
-    if (!headings.length) return;
+    const nav = contentsNavRef.current;
+    const link = nav?.querySelector('[aria-current="location"]');
+    if (!nav || !link) return;
 
-    const hash = window.location.hash.replace("#", "");
-
-    if (!hash) return;
-
-    let decodedHash = hash;
-    try { decodedHash = decodeURIComponent(hash); } catch { return; }
-    const target = document.getElementById(decodedHash);
-
-    if (!target) return;
-
-    const timer = window.setTimeout(() => {
-      const headerOffset = 120;
-      const top =
-        target.getBoundingClientRect().top + window.scrollY - headerOffset;
-
-      window.scrollTo({
-        top,
-        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
-      });
-
-      setActiveHeading(target.id);
-    }, 250);
-
-    return () => window.clearTimeout(timer);
-  }, [headings]);
+    const viewport = nav.getBoundingClientRect();
+    const item = link.getBoundingClientRect();
+    if (item.top < viewport.top) nav.scrollTop += item.top - viewport.top;
+    else if (item.bottom > viewport.bottom) nav.scrollTop += item.bottom - viewport.bottom;
+  }, [activeHeading, headings]);
 
   useEffect(() => {
-    if (!headings.length) return;
+    const body = bodyRef.current;
+    const progress = progressRef.current;
+    if (!body || !progress) return;
 
-    const headingElements = headings
-      .map((heading) => document.getElementById(heading.id))
-      .filter(Boolean) as HTMLElement[];
-
-    if (!headingElements.length) return;
-
+    const header = document.querySelector("header");
+    const scrollPadding = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
     let frame = 0;
-    const updateActiveHeading = () => {
+
+    const update = () => {
       frame = 0;
-      let current = headingElements[0];
-      for (const element of headingElements) {
-        if (element.getBoundingClientRect().top > 150) break;
-        current = element;
+      const bounds = body.getBoundingClientRect();
+      const readingTop = header?.getBoundingClientRect().bottom ?? 0;
+      const distance = bounds.height - (window.innerHeight - readingTop);
+      const fraction = distance > 0
+        ? Math.max(0, Math.min(1, (readingTop - bounds.top) / distance))
+        : Number(bounds.bottom <= window.innerHeight);
+      progress.style.transform = `scaleX(${fraction})`;
+
+      const atPageEnd = window.scrollY > 0 && window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+      let current = headings[0]?.id || "";
+      for (const section of body.querySelectorAll<HTMLElement>("h2[id]")) {
+        const margin = parseFloat(getComputedStyle(section).scrollMarginTop) || 0;
+        const offset = Math.max(readingTop, scrollPadding + margin);
+        if (section.getBoundingClientRect().top > offset + 1 && !atPageEnd) break;
+        current = section.id;
       }
-      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) {
-        current = headingElements[headingElements.length - 1];
-      }
-      setActiveHeading(current.id);
+      setActiveHeading(current);
     };
-    const onScroll = () => {
-      if (!frame) frame = window.requestAnimationFrame(updateActiveHeading);
+    const schedule = () => {
+      if (!frame) frame = window.requestAnimationFrame(update);
     };
-    updateActiveHeading();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
+    update();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedule);
+    observer?.observe(body);
+    if (header) observer?.observe(header);
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    window.addEventListener("hashchange", schedule);
     return () => {
-      window.cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
+      if (frame) window.cancelAnimationFrame(frame);
+      observer?.disconnect();
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      window.removeEventListener("hashchange", schedule);
     };
   }, [headings]);
-
-  const scrollToHeading = (
-    event: React.MouseEvent<HTMLAnchorElement>,
-    headingId: string,
-  ) => {
-    event.preventDefault();
-
-    const target = document.getElementById(headingId);
-
-    if (!target) return;
-
-    const headerOffset = 120;
-    const top =
-      target.getBoundingClientRect().top + window.scrollY - headerOffset;
-
-    window.scrollTo({
-      top,
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
-    });
-
-    setActiveHeading(headingId);
-    window.history.replaceState(null, "", `#${headingId}`);
-  };
 
   if (unavailable || !data) {
     return (
@@ -236,10 +213,25 @@ export default function BlogPage({
   const imageUrl = makeAbsoluteUrl(data.image, siteOrigin);
   const formattedDate = formatDate(data.date || data.createdAt);
 
+  const breadcrumbs = [
+    { name: "Home", url: siteOrigin },
+    { name: "Blog", url: `${siteOrigin}/blog` },
+    ...(data.trail || []).map(topic => ({ name: topic.name, url: `${siteOrigin}/blog/category/${encodeURIComponent(topic.slug)}` })),
+    { name: data.title, url: canonicalUrl },
+  ];
+  const breadcrumbSchema = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: breadcrumbs.map(({ name, url }, index) => ({
+      "@type": "ListItem", position: index + 1, name, item: url,
+    })),
+  };
   const articleSchema = {
     "@context": "https://schema.org",
     "@type": "BlogPosting",
     headline: data.title,
+    keywords: data.keywords?.join(", "),
+    articleSection: data.topic?.name,
     description: pageDescription,
     image: [imageUrl],
     datePublished: data.date || data.createdAt,
@@ -274,6 +266,7 @@ export default function BlogPage({
         <link rel="icon" href="/predien.png" />
         <link rel="canonical" href={canonicalUrl} />
 
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbSchema) }} />
         <meta property="og:type" content="article" />
         {(data.date || data.createdAt) && <meta property="article:published_time" content={data.date || data.createdAt} />}
         {data.updatedAt && <meta property="article:modified_time" content={data.updatedAt} />}
@@ -300,113 +293,90 @@ export default function BlogPage({
         <Header />
       </div>
 
+      <div ref={progressRef} aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-[101] h-[3px] origin-left scale-x-0 bg-blue-500" />
+
       <main className="bg-white transition-colors duration-500 dark:bg-[#020617]">
         <div className="mx-auto max-w-[1400px] px-6 py-10 md:px-12">
-          <div className="mb-8 mt-8 flex flex-col gap-3">
-            <Link
-              href="/blog"
-              className="group flex items-center gap-4 text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 transition-all hover:text-blue-500"
-            >
-              <span className="flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 transition-all group-hover:border-blue-500 group-hover:bg-blue-500 dark:border-slate-800">
-                <GoArrowLeft className="text-lg transition-colors group-hover:text-white" />
-              </span>
-              Back to Journal
-            </Link>
+          <nav aria-label="Breadcrumb" className="mb-8 mt-8 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+            {breadcrumbs.slice(0, -1).map(({ name, url }) => <React.Fragment key={url}>
+              <Link className="hover:text-blue-600" href={url.slice(siteOrigin.length) || "/"}>{name}</Link>
+              <span aria-hidden="true">/</span>
+            </React.Fragment>)}
+            <span aria-current="page">{data.title}</span>
+          </nav>
 
-            <nav
-              aria-label="Breadcrumb"
-              className="inline-flex max-w-full items-center gap-1 overflow-hidden py-3 md:gap-2"
-            >
-              <Link
-                href="/"
-                className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-400 transition-colors hover:text-blue-500"
-              >
-                Home
-              </Link>
-
-              <span className="text-slate-300 dark:text-slate-700">/</span>
-
-              <Link
-                href="/blog"
-                className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-400 transition-colors hover:text-blue-500"
-              >
-                Blog
-              </Link>
-
-              <span className="text-slate-300 dark:text-slate-700">/</span>
-
-              <Link
-                href="/blog/category"
-                className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-400 transition-colors hover:text-blue-500"
-              >
-                Category
-              </Link>
-
-              {data.topic?.name && data.topic?.slug && (
-                <>
-                  <span className="text-slate-300 dark:text-slate-700">/</span>
-
-                  <Link
-                    href={`/blog/category/${data.topic.slug}`}
-                    className="truncate text-[10px] font-black uppercase tracking-[0.14em] text-slate-400 transition-colors hover:text-blue-500"
-                  >
-                    {data.topic.name}
-                  </Link>
-                </>
-              )}
-
-              <span className="text-slate-300 dark:text-slate-700">/</span>
-
-              <span className="max-w-[120px] truncate text-[10px] font-black uppercase tracking-[0.12em] text-slate-700 dark:text-slate-200 sm:max-w-[220px]">
-                {data.title}
-              </span>
-            </nav>
-          </div>
-
-          <div className="flex flex-col gap-20 lg:flex-row">
-            <article className="w-full lg:w-3/4">
-              <h1 className="mb-10 text-4xl font-medium leading-[0.95] tracking-tight text-slate-950 dark:text-white md:text-4xl">
+          <article className={headings.length ? "grid min-w-0 items-start gap-x-16 lg:grid-cols-[minmax(0,1fr)_300px]" : "min-w-0"}>
+            <div className="min-w-0 lg:col-start-1 lg:row-start-1">
+              <h1 className="mb-8 max-w-4xl text-4xl font-semibold leading-[1.08] tracking-[-0.045em] text-slate-950 dark:text-white md:text-5xl lg:text-6xl">
                 {data.title}
               </h1>
 
-              <div className="flex flex-wrap items-center gap-6 text-[12px] font-bold uppercase tracking-[0.3em] text-slate-500">
+              <div className="flex flex-wrap items-center gap-4 border-b border-slate-200/80 pb-7 text-[11px] font-bold uppercase tracking-[0.18em] text-slate-500 dark:border-slate-800">
                 {formattedDate && (
                   <div className="flex items-center gap-3">
                     <SlCalender className="text-blue-500" size={20} />
                     <span>{formattedDate}</span>
                   </div>
                 )}
-
-                {data.topic?.name && data.topic?.slug && (
-                  <>
-                    <span className="h-1 w-1 rounded-full bg-slate-300" />
-
-                    <Link
-                      href={`/blog/category/${data.topic.slug}`}
-                      className="text-blue-500"
-                    >
-                      {data.topic.name}
-                    </Link>
-                  </>
-                )}
               </div>
 
               {data.image && (
-                <div className="mb-16 mt-12 overflow-hidden rounded-[40px] border border-slate-100 shadow-2xl dark:border-slate-900">
+                <div className="mb-14 mt-9 overflow-hidden rounded-[28px] border border-slate-200/70 bg-slate-100 shadow-[0_24px_70px_-35px_rgba(15,23,42,0.35)] dark:border-slate-800 dark:bg-slate-900 md:rounded-[36px]">
                   <Image src={data.image!} alt={data.title} width={1200} height={675}
                     sizes="(max-width: 1024px) 100vw, 850px" className="h-auto w-full object-cover" />
                 </div>
               )}
-
+            </div>
+            {headings.length > 0 && <aside className="mt-6 w-full min-w-0 lg:sticky lg:top-24 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:mt-0 lg:self-start">
+              <section aria-label="Table of contents" className="flex max-h-[45dvh] flex-col rounded-2xl border border-slate-200/80 bg-white/90 p-5 shadow-[0_16px_50px_-35px_rgba(15,23,42,0.4)] backdrop-blur dark:border-slate-800 dark:bg-slate-950/90 sm:p-6 lg:max-h-[calc(100dvh-7rem)]">
+                <div className="shrink-0 space-y-4">
+                  <div className="flex items-center justify-between gap-4">
+                    <h2 className="text-[10px] font-black uppercase tracking-[0.32em] text-blue-600">
+                      Contents
+                    </h2>
+                    <span className="text-[10px] font-semibold tabular-nums text-slate-400">{String(headings.findIndex((item) => item.id === activeHeading) + 1).padStart(2, "0")} / {String(headings.length).padStart(2, "0")}</span>
+                  </div>
+                  <div className="h-px w-full bg-slate-100 dark:bg-slate-900" />
+                </div>
+                <nav ref={contentsNavRef} aria-label="Article contents" tabIndex={0} className="mt-5 flex min-h-0 flex-col gap-1 overflow-y-auto break-words [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  {headings.map((heading) => {
+                    const isActive = activeHeading === heading.id;
+                    return (
+                      <a
+                        key={heading.id}
+                        href={`#${encodeURIComponent(heading.id)}`}
+                        aria-current={isActive ? "location" : undefined}
+                        className={`group relative shrink-0 rounded-lg py-2.5 pl-4 pr-2 text-left text-[13px] leading-snug transition-all duration-200 ${
+                          isActive
+                            ? "bg-blue-50 font-semibold text-blue-700 dark:bg-blue-500/10 dark:text-blue-300"
+                            : "font-medium text-slate-500 hover:bg-slate-50 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-900 dark:hover:text-white"
+                        }`}
+                      >
+                        <span
+                          className={`absolute left-0 top-1/2 w-[2px] -translate-y-1/2 rounded-full bg-blue-500 transition-all duration-300 ${
+                            isActive
+                              ? "h-5"
+                              : "h-0 group-hover:h-full"
+                          }`}
+                        />
+                        {heading.text}
+                      </a>
+                    );
+                  })}
+                </nav>
+              </section>
+            </aside>}
+            <div className="min-w-0 lg:col-start-1 lg:row-start-2">
               <div
-                className="prose prose-lg mt-10 max-w-none prose-slate md:prose-xl
-                prose-headings:scroll-mt-32 prose-headings:font-black prose-headings:tracking-tighter prose-headings:text-slate-950
-                prose-p:font-medium prose-p:leading-relaxed prose-p:text-slate-600
-                prose-strong:text-blue-600 prose-a:text-blue-500 prose-a:no-underline hover:prose-a:underline
-                dark:prose-invert dark:prose-headings:text-white dark:prose-p:text-slate-400 dark:prose-strong:text-blue-500"
-                dangerouslySetInnerHTML={{ __html: articleHtml }}
+                ref={bodyRef}
+                className="prose prose-lg mt-10 max-w-none break-words prose-slate md:prose-xl
+                prose-headings:font-bold prose-headings:tracking-[-0.03em] prose-headings:text-slate-950 prose-h2:mb-5 prose-h2:mt-16 prose-h2:text-3xl prose-h3:mt-12 prose-h3:text-2xl
+                prose-p:font-normal prose-p:leading-[1.85] prose-p:text-slate-600 prose-p:my-6
+                prose-strong:font-semibold prose-strong:text-slate-900 prose-a:font-medium prose-a:text-blue-600 prose-a:underline decoration-blue-200 underline-offset-4 hover:decoration-blue-500
+                prose-li:my-2 prose-li:leading-relaxed prose-blockquote:border-blue-500 prose-blockquote:bg-blue-50/60 prose-blockquote:px-6 prose-blockquote:py-2 prose-table:my-9 prose-th:bg-slate-50 prose-th:font-semibold prose-td:border-slate-200
+                dark:prose-invert dark:prose-headings:text-white dark:prose-p:text-slate-300 dark:prose-strong:text-white dark:prose-blockquote:bg-slate-900/70 dark:prose-th:bg-slate-900 dark:prose-td:border-slate-700"
+                dangerouslySetInnerHTML={articleHtml}
               />
-
               {data.keywords && data.keywords.length > 0 && (
                 <div className="mt-12 flex flex-wrap gap-3">
                   {data.keywords.map((keyword, index) => (
@@ -419,66 +389,17 @@ export default function BlogPage({
                   ))}
                 </div>
               )}
-            </article>
-
-            <aside className="w-full lg:w-1/4">
-              <div className="sticky top-32 space-y-10">
-                {headings.length > 0 && (
-                  <section aria-label="Table of contents">
-                    <div className="space-y-4">
-                      <h2 className="text-[10px] font-black uppercase tracking-[0.4em] text-blue-500">
-                        Contents
-                      </h2>
-
-                      <div className="h-px w-full bg-slate-100 dark:bg-slate-900" />
-                    </div>
-
-                    <nav aria-label="Article contents" className="mt-6 flex flex-col gap-5">
-                      {headings.map((heading) => {
-                        const isActive = activeHeading === heading.id;
-
-                        return (
-                          <a
-                            key={heading.id}
-                            href={`#${heading.id}`}
-                            aria-current={isActive ? "location" : undefined}
-                            onClick={(event) =>
-                              scrollToHeading(event, heading.id)
-                            }
-                            className={`group relative text-left text-sm font-bold tracking-tight transition-all duration-300 ${
-                              isActive
-                                ? "pl-2 text-blue-500"
-                                : "text-slate-400 hover:text-slate-900 dark:text-slate-500 dark:hover:text-white"
-                            }`}
-                          >
-                            <span
-                              className={`absolute left-0 top-1/2 w-[2px] -translate-x-1 -translate-y-1/2 bg-blue-500 transition-all duration-500 ${
-                                isActive
-                                  ? "h-full"
-                                  : "h-0 group-hover:h-full"
-                              }`}
-                            />
-
-                            {heading.text}
-                          </a>
-                        );
-                      })}
-                    </nav>
-                  </section>
-                )}
-
-                <div className="mt-20 rounded-[32px] border border-slate-100 bg-slate-50 p-8 dark:border-slate-800 dark:bg-slate-900/50">
-                  <p className="mb-4 text-[10px] font-black uppercase tracking-widest text-blue-500">
-                    Newsletter
-                  </p>
-
-                  <p className="font-bold text-slate-900 dark:text-white">
-                    Get technical insights delivered weekly.
-                  </p>
-                </div>
-              </div>
-            </aside>
-          </div>
+            </div>
+          </article>
+          {!!data.related?.length && <section className="mt-14 border-t pt-8">
+            <h2 className="mb-4 text-2xl font-semibold">Related reading</h2>
+            <ul className="grid gap-4 md:grid-cols-2">
+              {data.related.map(post => <li key={post.slug}>
+                <Link className="block rounded-xl border p-4 font-medium hover:text-blue-600" href={`/blog/${encodeURIComponent(post.slug)}`}>{post.title}</Link>
+              </li>)}
+            </ul>
+          </section>}
+          <Link className="mt-8 inline-block text-blue-600 underline" href="/blog#articles">Browse the article archive</Link>
         </div>
       </main>
 

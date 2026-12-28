@@ -9,6 +9,10 @@ export default async function handler(req, res) {
 
   if (req.method === "GET") {
     try {
+      if (typeof req.query.ids === "string") {
+        const ids = req.query.ids.split(",").slice(0, 200);
+        return res.json({ data: await Keyword.list({ _id: ids }) });
+      }
       const {
         page = "1",
         limit = "10",
@@ -18,7 +22,7 @@ export default async function handler(req, res) {
       } = req.query;
 
       const currentPage = Math.max(parseInt(page, 10) || 1, 1);
-      const pageLimit = Math.min(Math.max(parseInt(limit, 10) || 10, 1), 100);
+      const pageLimit = Math.min(Math.max(parseInt(limit, 10) || 10, 1), 12);
       const skip = (currentPage - 1) * pageLimit;
 
       const allowedSortFields = ["createdAt", "updatedAt", "keyword", "name"];
@@ -67,7 +71,22 @@ export default async function handler(req, res) {
 
   if (req.method === "POST") {
     try {
-      const keyword = await Keyword.create(req.body);
+      let keyword;
+      if (req.body?.inline === true) {
+        const name = typeof req.body.name === "string" ? req.body.name.trim() : "";
+        const slug = name.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, "").replace(/[\s-]+/g, "-").replace(/^-|-$/g, "");
+        if (!slug || name.length > 150) return res.status(400).json({ message: "Enter a keyword of up to 150 characters" });
+        keyword = await Keyword.get({ slug });
+        if (!keyword) {
+          try { keyword = await Keyword.create({ name, slug }); }
+          catch (error) {
+            keyword = await Keyword.get({ slug }) || await Keyword.get({ name });
+            if (!keyword) throw error;
+          }
+        }
+      } else {
+        keyword = await Keyword.create(req.body);
+      }
 
       return res.status(201).json({
         success: true,

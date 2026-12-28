@@ -71,7 +71,7 @@ function Tool({ label, active, action, disabled = false }) {
   </button>
 }
 
-function Toolbar() {
+function Toolbar({ sticky }) {
   const editor = useSlate()
   const marks = Editor.marks(editor) || {}
   const [table] = Editor.nodes(editor, { match: n => n.type === 'table' })
@@ -103,7 +103,7 @@ function Toolbar() {
       Transforms.collapse(editor, { edge: 'end' })
     }
   }
-  return <div role="toolbar" aria-label="Text formatting" className="relative z-10 flex min-w-0 max-w-full flex-wrap items-center gap-1 border-b border-stone-200 bg-[#f8f9f5] p-2">
+  return <div role="toolbar" aria-label="Text formatting" className={`${sticky ? "sticky top-0 rounded-t-xl" : "relative"} z-10 flex min-w-0 max-w-full flex-wrap items-center gap-1 border-b border-stone-200 bg-[#f8f9f5] p-2`}>
     <Tool label="Undo" disabled={!editor.history.undos.length} action={() => editor.undo()} />
     <Tool label="Redo" disabled={!editor.history.redos.length} action={() => editor.redo()} />
     {['bold', 'italic', 'underline', 'strikethrough', 'code'].map(type => <Tool key={type} label={type} active={!!marks[type]} action={() => mark(type)} />)}
@@ -170,20 +170,20 @@ function Leaf({ attributes, children, leaf }) {
   return <span {...attributes}>{children}</span>
 }
 
-export default function SlateEditor({ onChange, value }) {
+export default function SlateEditor({ onChange, value, pageScroll = false }) {
   const editor = useMemo(() => withRichPaste(withHistory(withReact(createEditor()))), [])
   const initialValue = useMemo(() => parseDocument(value), [])
   const renderElement = useCallback(props => <RenderElement {...props} />, [])
   const renderLeaf = useCallback(props => <Leaf {...props} />, [])
-  return <div className="rich-text-editor w-full min-w-0 max-w-full overflow-hidden rounded-xl border border-stone-200 bg-white shadow-sm focus-within:border-[#87976c] focus-within:ring-2 focus-within:ring-[#87976c]/10">
+  return <div className={`rich-text-editor w-full min-w-0 max-w-full rounded-xl border border-stone-200 bg-white shadow-sm focus-within:border-[#87976c] focus-within:ring-2 focus-within:ring-[#87976c]/10 ${pageScroll ? "" : "overflow-hidden"}`}>
     <Slate editor={editor} initialValue={initialValue} onChange={nodes => {
       if (editor.operations.some(operation => operation.type !== 'set_selection')) onChange(nodes)
     }}>
-      <Toolbar />
+      <Toolbar sticky={pageScroll} />
       <Editable id="description" aria-label="Blog description" renderElement={renderElement} renderLeaf={renderLeaf} spellCheck
         placeholder="Write your article or paste formatted content…"
         style={{ minHeight: 400, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', wordBreak: 'normal' }}
-        className="w-full min-w-0 max-w-full max-h-[70vh] overflow-x-hidden overflow-y-auto px-5 py-6 leading-relaxed text-stone-800 outline-none sm:px-7"
+        className={`w-full min-w-0 max-w-full px-5 py-6 leading-relaxed text-stone-800 outline-none sm:px-7 ${pageScroll ? "" : "max-h-[70vh] overflow-x-hidden overflow-y-auto"}`}
         onKeyDown={event => {
           const [cell] = Editor.nodes(editor, { match: n => n.type === 'table-cell' })
           if (cell && event.key === 'Tab') {

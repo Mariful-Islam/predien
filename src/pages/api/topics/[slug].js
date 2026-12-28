@@ -26,7 +26,8 @@ export default async function handler(req, res) {
   
         return res.status(200).json(updatedTopic);
       } catch (error) {
-        return res.status(500).json({ message: 'Failed to update topic', error: error.message });
+        if (error.meta?.code === "23514") return res.status(400).json({ message: "Choose a parent that keeps the category tree within three levels and creates no cycle." });
+        return res.status(500).json({ message: "Unable to save category" });
       }
     } else if (req.method === 'DELETE') {
       try {

@@ -1,3 +1,6 @@
+import CategorySections, { type BlogSections } from "@/components/Blog/CategorySections";
+import { loadBlogSections } from "@/lib/blog-server";
+import Link from "next/link";
 import dynamic from "next/dynamic";
 import { SITE_URL } from "@/lib/seo";
 
@@ -13,7 +16,7 @@ const CTA = dynamic(() => import("@/components/Home/CTA"));
 const Testimonials = dynamic(() => import("@/components/Home/Testmonials"));
 import Head from "next/head";
 
-export default function Home() {
+export default function Home({ sections }: { sections: BlogSections }) {
   return (
     <div>
       <Head>
@@ -40,6 +43,11 @@ export default function Home() {
           <AboutUs />
           <Testimonials />
           <CTA />
+          <section className="mx-auto max-w-[1400px] px-6 py-16">
+            <h2 className="mb-5 text-4xl font-bold">From the Engineering Journal</h2>
+            <Link className="mb-8 inline-block text-blue-600 underline dark:text-blue-400" href="/blog">Visit the blog</Link>
+            <CategorySections sections={sections} />
+          </section>
           <FAQ />
         </div>
       </main>
@@ -47,4 +55,13 @@ export default function Home() {
       <Footer />
     </div>
   );
+}
+
+export async function getStaticProps() {
+  try {
+    return { props: { sections: await loadBlogSections() }, revalidate: 60 };
+  } catch (error) {
+    console.error("Unable to load home blog sections", error instanceof Error ? error.name : error);
+    return { props: { sections: [] }, revalidate: 60 };
+  }
 }

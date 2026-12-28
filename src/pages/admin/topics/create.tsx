@@ -5,18 +5,19 @@ import { useRouter } from "next/router";
 import { FaArrowLeft, FaChevronLeft } from "react-icons/fa";
 
 
-const API_URL = process.env.NODE_ENV === "production" ? "https://predien.vercel.app" : "http://localhost:3000"
 
 
 function Create() {
   const router = useRouter();
+  const [error, setError] = React.useState("");
   const [formData, setFormData] = useState<any>();
 
 
   const handleCreate = (e: any) => {
     e.preventDefault();
 
-    fetch(`${API_URL}/api/topics`, {
+    setError("");
+    fetch(`/api/topics`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -24,19 +25,19 @@ function Create() {
       body: JSON.stringify(formData),
       cache: "no-cache",
     })
-      .then((res) => {
-        if (res.ok) {
-          router.push("/admin/topics");
-        }
+      .then(async res => {
+        if (!res.ok) throw new Error((await res.json()).message);
+        router.push("/admin/topics");
       })
-      .catch((e) => console.log(e));
+      .catch(error => setError(error.message));
   };
 
-  const fields = ["name", "slug@name", "short_description", "meta{title,description,keywords}" ];
+  const fields = ["name", "slug@name", "short_description", "parentCategory", "meta{title,description,keywords}" ];
 
   
   return (
     <AdminLayout>
+      {error && <p role="alert" className="mb-4 text-red-600">{error}</p>}
 
       <div className="flex items-center gap-4 mb-6">
         <button
@@ -48,7 +49,7 @@ function Create() {
 
         </button>
 
-        <h3 >Create Topic</h3>
+        <h3 >Create Category</h3>
       </div>
 
       <Form

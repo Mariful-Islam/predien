@@ -1,4 +1,6 @@
-import { loadBlogListing } from "@/lib/blog-server";
+import { ListingControls, ListingPagination, type ListingState } from "@/components/Blog/ListingControls";
+import CategorySections, { type BlogSections } from "@/components/Blog/CategorySections";
+import { loadBlogSections, loadBlogListing } from "@/lib/blog-server";
 import { SITE_URL, jsonLd } from "@/lib/seo";
 import React, { useMemo } from "react";
 import { motion } from "framer-motion";
@@ -52,6 +54,8 @@ type TopicItem = {
 
 type BlogPageProps = {
   data: BlogItem[];
+  sections: BlogSections;
+  pagination?: ListingState;
   topicsData: TopicItem[];
   canonicalUrl: string;
   unavailable?: boolean;
@@ -183,8 +187,8 @@ function BlogCard({ item, index }: { item: BlogItem; index: number }) {
           )}
 
           <div className="mt-5 flex items-center justify-between">
-            <span className="text-[10px] font-black uppercase tracking-[0.24em] text-blue-600 dark:text-blue-500">
-              Read Article
+            <span aria-hidden="true" className="text-[10px] font-black uppercase tracking-[0.24em] text-blue-600 dark:text-blue-500">
+              Read article
             </span>
 
             <span className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 text-slate-500 transition-all duration-300 group-hover:border-blue-600 group-hover:bg-blue-600 group-hover:text-white dark:border-slate-800">
@@ -200,6 +204,8 @@ function BlogCard({ item, index }: { item: BlogItem; index: number }) {
 export default function Blog({
   data,
   topicsData,
+  sections,
+  pagination,
   canonicalUrl,
   unavailable = false,
 }: BlogPageProps) {
@@ -229,7 +235,7 @@ export default function Blog({
   const websiteSchema = {
     "@context": "https://schema.org",
     "@type": "Blog",
-    blogPost: posts.map(post => ({ "@type": "BlogPosting", headline: post.title, url: `${siteOrigin}/blog/${encodeURIComponent(post.slug)}` })),
+    blogPost: [...posts, ...sections.flatMap(section => section.posts)].map(post => ({ "@type": "BlogPosting", headline: post.title, url: `${siteOrigin}/blog/${encodeURIComponent(post.slug)}` })),
     name: "Predien Engineering Journal",
     description: PAGE_DESCRIPTION,
     url: canonicalUrl,
@@ -254,7 +260,7 @@ export default function Blog({
         <meta name="description" content={PAGE_DESCRIPTION} />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
 
-        {unavailable && <meta name="robots" content="noindex, nofollow" key="robots" />}
+        {(unavailable || pagination?.search || pagination?.filter || pagination?.order === "asc") && <meta name="robots" content="noindex, follow" key="robots" />}
 
         <meta property="og:type" content="website" />
         <meta property="og:title" content={PAGE_TITLE} />
@@ -298,49 +304,21 @@ export default function Blog({
 
               <div className="flex flex-wrap gap-3 pt-2">
                 <Link
-                  href="#articles"
+                  href={pagination ? "#articles" : "/blog?view=all#articles"}
                   className="inline-flex items-center gap-4 rounded-full bg-blue-600 px-6 py-4 text-sm font-black uppercase tracking-[0.16em] text-white transition-all duration-300 hover:-translate-y-0.5 hover:bg-blue-700 hover:shadow-xl hover:shadow-blue-600/20"
                 >
-                  Explore Articles
+                  {pagination ? "Explore Articles" : "Browse the Archive"}
                   <HiArrowLongDown className="text-xl" />
                 </Link>
 
                 <Link
-                  href="#topics"
+                  href={pagination ? "/blog#topics" : "#topics"}
                   className="inline-flex items-center rounded-full border border-slate-200 px-6 py-4 text-sm font-black uppercase tracking-[0.16em] text-slate-700 transition-all duration-300 hover:border-blue-600 hover:text-blue-600 dark:border-slate-800 dark:text-slate-300"
                 >
                   Browse Topics
                 </Link>
               </div>
 
-              <div className="grid max-w-xl grid-cols-3 gap-4 pt-6">
-                <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
-                  <p className="text-2xl font-black text-slate-950 dark:text-white">
-                    {posts.length}+
-                  </p>
-                  <p className="mt-1 text-[10px] font-black uppercase tracking-widest text-slate-400">
-                    Articles
-                  </p>
-                </div>
-
-                <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
-                  <p className="text-2xl font-black text-slate-950 dark:text-white">
-                    {topics.length}+
-                  </p>
-                  <p className="mt-1 text-[10px] font-black uppercase tracking-widest text-slate-400">
-                    Topics
-                  </p>
-                </div>
-
-                <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
-                  <p className="text-2xl font-black text-slate-950 dark:text-white">
-                    SEO
-                  </p>
-                  <p className="mt-1 text-[10px] font-black uppercase tracking-widest text-slate-400">
-                    Ready
-                  </p>
-                </div>
-              </div>
             </motion.div>
 
             <motion.div
@@ -381,22 +359,10 @@ export default function Blog({
         className="bg-slate-50 py-16 transition-colors duration-700 dark:bg-[#01040f]"
       >
         <div className="mx-auto max-w-[1400px] px-6 md:px-8">
-          <div className="mb-10 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-            <div>
-              <p className="mb-3 text-[10px] font-black uppercase tracking-[0.35em] text-blue-600 dark:text-blue-500">
-                Latest Publications
-              </p>
-
-              <h2 className="text-4xl font-black tracking-tighter text-slate-950 dark:text-white md:text-5xl">
-                Featured Insights
-                <span className="text-blue-600 dark:text-blue-500">.</span>
-              </h2>
-            </div>
-
-            <p className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-400">
-              {posts.length} Total Publications
-            </p>
-          </div>
+          {(pagination || posts.length > 0) && <div className="mb-8 flex flex-wrap items-baseline justify-between gap-4">
+            <h2 className="text-4xl font-black tracking-tight">{pagination ? "Article archive" : "Latest articles"}</h2>
+            {pagination && <p className="text-sm text-slate-500">{pagination.total} articles</p>}
+          </div>}
 
           {unavailable && (
             <div className="mb-8 rounded-3xl border border-amber-200 bg-amber-50 p-5 text-sm font-semibold text-amber-800">
@@ -406,28 +372,29 @@ export default function Blog({
             </div>
           )}
 
+          {pagination && <ListingControls path="/blog" state={pagination} filters={topics.filter(topic => Boolean(topic.slug)).map(topic => ({ name: topic.name, slug: topic.slug! }))} filterLabel="Category" archive />}
           {posts.length > 0 ? (
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-4">
               {posts.map((item, index) => (
                 <BlogCard key={getBlogId(item, index)} item={item} index={index} />
               ))}
             </div>
-          ) : (
+          ) : sections.length === 0 && (
             <div className="rounded-[32px] border border-slate-200 bg-white p-10 text-center dark:border-slate-800 dark:bg-slate-950">
               <h3 className="text-2xl font-black text-slate-950 dark:text-white">
                 No articles found
               </h3>
 
               <p className="mx-auto mt-3 max-w-xl text-sm font-medium leading-relaxed text-slate-500 dark:text-slate-400">
-                There are no published blog posts available right now. Once a
-                published article exists, it will appear here automatically.
+                {pagination?.search || pagination?.filter ? "No articles match these filters." : "No articles have been published yet."}
               </p>
             </div>
           )}
+          {pagination ? <ListingPagination path="/blog" state={pagination} archive /> : <Link className="mt-6 inline-block text-blue-600 underline" href="/blog?view=all#articles">Browse all articles</Link>}
         </div>
       </main>
 
-      <section
+      {!pagination && <section
         id="topics"
         className="bg-white py-16 transition-colors duration-700 dark:bg-[#020617]"
       >
@@ -446,48 +413,14 @@ export default function Blog({
 
 
             <Link href={`/blog/category`} className={`text-blue-600 dark:text-blue-500 underline hover:no-underline`}>
-              View all
+              Browse all blog categories
             </Link>
           </div>
 
-          {topics.length > 0 ? (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {topics.map((topic, index) => {
-                const topicUrl = topic.slug
-                  ? `/blog/category/${topic?.slug}`
-                  : `/blog?topic=${encodeURIComponent(topic.name)}`;
+          <CategorySections sections={sections} />
 
-                return (
-                  <Link
-                    href={topicUrl}
-                    key={getTopicId(topic, index)}
-                    className="group relative overflow-hidden rounded-3xl border border-slate-200 bg-slate-50 p-6 transition-all duration-300 hover:-translate-y-1 hover:border-blue-500 hover:bg-blue-600 hover:shadow-[0_24px_70px_rgba(37,99,235,0.18)] dark:border-slate-800 dark:bg-slate-950"
-                  >
-                    <div className="absolute -right-8 -top-8 h-28 w-28 rounded-full bg-white/15 opacity-0 blur-xl transition-all duration-500 group-hover:scale-125 group-hover:opacity-100" />
-
-                    <h3 className="relative z-10 text-lg font-black tracking-tight text-slate-900 transition-colors duration-300 group-hover:text-white dark:text-white">
-                      {topic.name}
-                      <span className="ml-2 inline-block -translate-x-1 opacity-0 transition-all duration-300 group-hover:translate-x-0 group-hover:opacity-100">
-                        →
-                      </span>
-                    </h3>
-
-                    <p className="relative z-10 mt-3 text-sm font-medium text-slate-500 transition-colors duration-300 group-hover:text-blue-50 dark:text-slate-400">
-                      Read focused insights and guides.
-                    </p>
-                  </Link>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="rounded-[32px] border border-slate-200 bg-slate-50 p-8 text-center dark:border-slate-800 dark:bg-slate-950">
-              <p className="text-sm font-semibold text-slate-500">
-                No topics available yet.
-              </p>
-            </div>
-          )}
         </div>
-      </section>
+      </section>}
 
       <Footer />
     </div>
@@ -497,12 +430,21 @@ export default function Blog({
 export async function getServerSideProps({ res, query }: GetServerSidePropsContext) {
   const canonicalUrl = `${SITE_URL}/blog`;
   try {
-    const { posts, topics } = await loadBlogListing(typeof query.topic === "string" ? query.topic : undefined);
+    const archive = query.view === "all" || typeof query.topic === "string";
+    if (archive) {
+      const topic = typeof query.topic === "string" ? query.topic : typeof query.filter === "string" ? query.filter : undefined;
+      const { posts, topics, pagination, category } = await loadBlogListing(topic, { ...query, filter: undefined });
+      const archiveUrl = `${canonicalUrl}?view=all${pagination.page > 1 ? `&page=${pagination.page}` : ""}`;
+      res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=600");
+      return { props: { data: posts, sections: [], topicsData: topics, pagination: { ...pagination, filter: category?.slug || "" }, canonicalUrl: archiveUrl } };
+    }
+    const [{ posts, topics }, sections] = await Promise.all([loadBlogListing(), loadBlogSections()]);
+    const sectionPosts = new Set(sections.flatMap(section => section.posts.map(post => post.slug)));
     res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=600");
-    return { props: { data: posts, topicsData: topics, canonicalUrl, unavailable: false } };
+    return { props: { data: posts.filter((post: any) => !sectionPosts.has(post.slug)).slice(0, 4), sections, topicsData: topics, canonicalUrl } };
   } catch {
     res.statusCode = 503;
     res.setHeader("Cache-Control", "private, no-store");
-    return { props: { data: [], topicsData: [], canonicalUrl, unavailable: true } };
+    return { props: { data: [], sections: [], topicsData: [], canonicalUrl, unavailable: true } };
   }
 }

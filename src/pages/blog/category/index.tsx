@@ -1,9 +1,9 @@
+import { ListingControls, ListingPagination, type ListingState } from "@/components/Blog/ListingControls";
 import blogHero from "@/assets/blog.jpg";
-import { loadTopics } from "@/lib/blog-server";
+import { loadCategoryDirectory } from "@/lib/blog-server";
 import { SITE_URL, jsonLd } from "@/lib/seo";
 import Footer from "@/components/Footer";
 import Header from "@/components/Header";
-import { useTopicContext } from "@/context/TopicContext";
 import Head from "next/head";
 import Link from "next/link";
 import type { GetServerSidePropsContext } from "next";
@@ -27,6 +27,8 @@ type TopicItem = {
 };
 
 type BlogCategoryHubProps = {
+  pagination?: ListingState;
+  parents?: { name: string; slug: string }[];
   initialTopics: TopicItem[];
   canonicalUrl: string;
   unavailable?: boolean;
@@ -101,17 +103,12 @@ function getTopicDescription(topic: TopicItem) {
 
 export default function BlogCategoryHub({
   initialTopics,
+  pagination,
+  parents = [],
   canonicalUrl,
   unavailable = false,
 }: BlogCategoryHubProps) {
-  const { topics: contextTopics = [] } = useTopicContext();
-
-  const topics = useMemo(() => {
-    const sourceTopics =
-      initialTopics?.length > 0 ? initialTopics : contextTopics;
-
-    return removeDuplicateTopics(sourceTopics || []);
-  }, [initialTopics, contextTopics]);
+  const topics = useMemo(() => removeDuplicateTopics(initialTopics), [initialTopics]);
 
   const siteOrigin = useMemo(() => {
     try {
@@ -166,7 +163,7 @@ export default function BlogCategoryHub({
         <link rel="canonical" href={canonicalUrl} />
         <link rel="icon" href="/predien.png" />
 
-        {unavailable && <meta name="robots" content="noindex, nofollow" key="robots" />}
+        {(unavailable || pagination?.search || pagination?.filter || pagination?.order === "asc") && <meta name="robots" content="noindex, follow" key="robots" />}
 
         <meta property="og:type" content="website" />
         <meta property="og:title" content={PAGE_TITLE} />
@@ -291,7 +288,7 @@ export default function BlogCategoryHub({
               </div>
 
               <p className="text-[10px] font-black uppercase tracking-[0.28em] text-slate-400">
-                {topics.length} Knowledge Categories
+                {pagination?.total ?? topics.length} Knowledge Categories
               </p>
             </div>
 
@@ -302,6 +299,7 @@ export default function BlogCategoryHub({
               </div>
             )}
 
+            {pagination && <ListingControls path="/blog/category" state={pagination} filters={parents} filterLabel="Parent category" alphabetic />}
             {topics.length > 0 ? (
               <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {topics.map((topic, index) => {
@@ -378,6 +376,7 @@ export default function BlogCategoryHub({
                 </Link>
               </div>
             )}
+            {pagination && <ListingPagination path="/blog/category" state={pagination} />}
           </div>
         </section>
       </main>
@@ -387,12 +386,12 @@ export default function BlogCategoryHub({
   );
 }
 
-export async function getServerSideProps({ res }: GetServerSidePropsContext) {
+export async function getServerSideProps({ res, query }: GetServerSidePropsContext) {
   const canonicalUrl = `${SITE_URL}/blog/category`;
   try {
-    const initialTopics = await loadTopics();
+    const { rows: initialTopics, parents, pagination } = await loadCategoryDirectory(query);
     res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=600");
-    return { props: { initialTopics, canonicalUrl, unavailable: false } };
+    return { props: { initialTopics, parents, pagination, canonicalUrl: canonicalUrl + (pagination.page > 1 ? `?page=${pagination.page}` : ""), unavailable: false } };
   } catch {
     res.statusCode = 503;
     res.setHeader("Cache-Control", "private, no-store");

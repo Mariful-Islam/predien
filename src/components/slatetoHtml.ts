@@ -26,7 +26,7 @@ function serializeNode(node: any): string {
   if (heading >= 0) {
     // The page title is the only H1; article H1 blocks render as H2.
     const tag = heading === 2 ? "h3" : "h2";
-    return `<${tag}${node.id ? ` id="${escapeHtml(node.id)}"` : ""}${alignment} class="${heading === 2 ? "text-xl" : "text-2xl"} font-semibold mt-8 mb-4 scroll-mt-32">${children}</${tag}>`;
+    return `<${tag}${node.id ? ` id="${escapeHtml(node.id)}"` : ""}${alignment} class="${heading === 2 ? "text-xl" : "text-2xl"} font-semibold mt-8 mb-4 scroll-mt-8">${children}</${tag}>`;
   }
   switch (node.type) {
     case "table": return `<div class="my-6 overflow-x-auto"><table class="w-full border-collapse"><tbody>${children}</tbody></table></div>`;

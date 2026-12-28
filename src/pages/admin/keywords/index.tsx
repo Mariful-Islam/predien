@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useState } from "react";
+import { RecordControls, useRecordList } from "@/components/admin/RecordList";
+import React, { useState } from "react";
 import { useRouter } from "next/router";
 import moment from "moment";
 import { IoEyeOutline } from "react-icons/io5";
@@ -10,59 +11,14 @@ import Table, { ColumnsProps } from "@/components/Table";
 import Button from "@/components/Button";
 import DeleteConsent from "@/components/admin/deleteConsent";
 import ContentView from "@/components/admin/contentView";
-import PaginatorNext from "@/components/PaginatorNext";
 
-// Better: use environment variable instead of importing BASE_URL from another page
-const BASE_URL = process.env.API_BASE_URL || "";
 
 export default function Keyword() {
   const router = useRouter();
 
-  const [keywords, setKeywords] = useState<any>(null);
+  const list = useRecordList("keywords");
   const [view, setView] = useState<string | null>(null);
   const [dlt, setDlt] = useState<any>(null);
-  const [loading, setLoading] = useState(false);
-  const [search, setSearch] = useState<any>(null);
-  const {page} = router.query
-
-
-
-  const fetchKeywords = async (queryObj?: Record<string, any>) => {
-    // 1. Properly serialize the object into a query string
-    const queryString = new URLSearchParams(queryObj).toString();
-    console.log(queryString, "queryString")
-
-    try {
-      const res = await fetch(`${BASE_URL}/api/keywords?${queryString}`);
-      const data = await res.json();
-
-      if (!data) {
-        return { notFound: true };
-      }
-      setKeywords(data);
-    } catch (error) {
-      console.log("Error fetching keywords:", error);
-    }
-  };
-
-  useEffect(() => {
-    // 2. Create a fresh copy of the router query inside the effect
-    const combinedQuery = { ...router.query };
-
-    // 3. Merge the local search state into the query object
-    if (search) {
-      combinedQuery.search = search;
-    } else {
-      delete combinedQuery.search;
-    }
-
-    // 4. Pass the updated query object directly to the fetch function
-    fetchKeywords(combinedQuery);
-
-    // 5. Added 'search' to dependencies so it refetches when the search input changes
-  }, [search, router.isReady, page]);
-
-
 
   const handleCreate = () => {
     router.push("/admin/keywords/create");
@@ -135,32 +91,8 @@ export default function Keyword() {
         </Button>
       </div>
 
-      {loading ? (
-        <div className="py-10 text-center text-sm text-slate-500">
-          Loading keywords...
-        </div>
-      ) : (
-        <>
-          <Table
-            columns={columns}
-            data={keywords?.data || []}
-            searchable
-            onSearchChange={(value) => setSearch(value)}
-          />
-
-          <PaginatorNext
-            pagination={
-              keywords?.pagination || {
-                totalItems: 0,
-                currentPage: 1,
-                totalPages: 1,
-                hasNextPage: false,
-                hasPreviousPage: false,
-              }
-            }
-          />
-        </>
-      )}
+      <RecordControls list={list} />
+      <Table columns={columns} data={list.items} loading={list.status === "Loading…"} />
 
       {view && (
         <ContentView
@@ -177,7 +109,7 @@ export default function Keyword() {
           onClose={() => setDlt(null)}
           item={dlt}
           name="keyword"
-          refresh={fetchKeywords}
+          refresh={list.refresh}
         />
       )}
     </AdminLayout>

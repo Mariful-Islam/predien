@@ -17,13 +17,25 @@ test('existing JSON and plain-text descriptions remain readable', () => {
   assert.equal(richText.parseDocument('[{"type":"paragraph","children":[{"text":"Saved"}]}]')[0].children[0].text, 'Saved');
   assert.equal(richText.parseDocument(null)[0].children[0].text, '');
 });
-test('contents and rendered nested, repeated and formatted headings share unique IDs', () => {
+test('article headings skip the page title, preserve formatting, and keep unique fragments', () => {
   const heading = { type: 'heading-three', children: [{ text: 'Measure ' }, { text: 'first!', bold: true }] };
-  const { document, headings } = richText.prepareArticle([heading, { type: 'block-quote', children: [heading] }]);
-  assert.deepEqual(headings.map(h => h.id), ['measure-first-1', 'measure-first-2']);
+  const title = { type: 'heading-one', children: [{ text: 'Article' }] };
+  const distinct = { type: 'heading-three', children: [{ text: 'Measure first?' }] };
+  const { document, headings } = richText.prepareArticle([title, heading, { type: 'block-quote', children: [heading, distinct] }], 'Article');
+  assert.deepEqual(headings.map(h => h.id), ['measure-first', 'measure-first-2']);
   const html = slateToHtml(document);
   for (const heading of headings) assert.ok(html.includes(`id="${heading.id}"`));
   assert.ok(html.includes('<strong>first!</strong>'));
+  assert.ok(!html.includes('Article'));
+});
+test('duplicate anchor text retains distinct link destinations', () => {
+  const link = url => ({ type: 'link', url, children: [{ text: 'Documentation' }] });
+  const { document } = richText.prepareArticle([
+    { type: 'paragraph', children: [link('https://example.com/one'), link('https://example.com/one'), link('https://example.com/two')] },
+  ]);
+  const html = slateToHtml(document);
+  assert.equal((html.match(/<a /g) || []).length, 2);
+  assert.ok(html.includes('Documentation (example.com/two)'));
 });
 test('published formatting is semantic and rejects unsafe links and images', () => {
   const html = slateToHtml([

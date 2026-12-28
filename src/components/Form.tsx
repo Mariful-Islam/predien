@@ -1,3 +1,5 @@
+import CategoryPicker from "@/components/admin/CategoryPicker";
+import KeywordPicker from "@/components/admin/KeywordPicker";
 import React, { useEffect, useState } from "react";
 import Button from "./Button";
 import dynamic from "next/dynamic"
@@ -15,6 +17,7 @@ interface FormProps {
   onClose?: VoidFunction;
   onSubmit: (e: React.FormEvent) => string | void;
   submitBtnName?: string;
+  editorPageScroll?: boolean;
 }
 
 function Form({
@@ -24,6 +27,7 @@ function Form({
   onClose,
   onSubmit,
   submitBtnName,
+  editorPageScroll = false,
 }: FormProps) {
   const [formData, setFormData] = useState<any>(edit ? edit : {});
   const [loading, setLoading] = useState<boolean>(false);
@@ -71,6 +75,15 @@ function Form({
   return (
     <form className="flex w-full min-w-0 max-w-full flex-col gap-4" onSubmit={handleOnSubmit}>
       {fields?.map((field, index) => {
+        if (field === "parentCategory" || field === "blogCategory") {
+          const parent = field === "parentCategory";
+          const key = parent ? "parent" : "topic";
+          const value = formData[key];
+          return <CategoryPicker key={field} parent={parent} id={formData._id} value={value?._id ?? value ?? ""} onChange={next => setFormData((prev: any) => ({ ...prev, [key]: next }))} />;
+        }
+        if (field === "blogKeywords") {
+          return <KeywordPicker key={field} ids={formData.keywords || []} onChange={keywords => setFormData((prev: any) => ({ ...prev, keywords }))} />;
+        }
         if (field === "description") {
           return (
             <div key={index} className="flex flex-col gap-2">
@@ -83,6 +96,7 @@ function Form({
               
               <div className="min-w-0 max-w-full bg-white dark:bg-black rounded-md">
                 <SlateEditor
+                  pageScroll={editorPageScroll}
                   value={parseDocument(formData.description)}
                   onChange={(value:any)=>{
                     setFormData((prev:any)=>({

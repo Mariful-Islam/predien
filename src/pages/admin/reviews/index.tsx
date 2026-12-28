@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from "react";
+import { RecordControls, useRecordList } from "@/components/admin/RecordList";
+import React, { useState } from "react";
 import AdminLayout from "../_layout";
 import Table, { ColumnsProps } from "@/components/Table";
 import { CiEdit } from "react-icons/ci";
 import { IoEyeOutline } from "react-icons/io5";
-import { BASE_URL } from "@/pages/services/custom-software-development";
 import ContentView from "@/components/admin/contentView";
 import Button from "@/components/Button";
 import JobForm from "@/components/admin/career/JobForm";
@@ -13,7 +13,8 @@ import DeleteConsent from "@/components/admin/deleteConsent";
 
 export default function Clients() {
   const router = useRouter();
-  const [careers, setCareers] = useState<any>();
+  const list = useRecordList("reviews");
+  const careers = list.items;
   const [view, setView] = useState<any>(null);
   const [edit, setEdit] = useState<any>(null);
   const [dlt, setDlt] = useState<any>(null)
@@ -72,19 +73,7 @@ export default function Clients() {
   keys.pop();
   keys.push("description");
 
-  useEffect(() => {
-    fetchReviews();
-  }, []);
-
-  const fetchReviews = async () => {
-    try {
-      const res = await fetch(`${BASE_URL}/api/reviews`);
-      const data = await res.json();
-      setCareers(data);
-    } catch {
-      console.log("Error fetch Careers!");
-    }
-  };
+  const fetchReviews = list.refresh;
 
 
   return (
@@ -94,7 +83,8 @@ export default function Clients() {
           Add Review       
         </Button>
       </div>
-      <Table columns={columns} data={careers} />
+      <RecordControls list={list} />
+      <Table columns={columns} data={careers} loading={list.status === "Loading…"} />
 
       {view && (
         <ContentView

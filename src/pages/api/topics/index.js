@@ -18,7 +18,8 @@ export default async function handler(req, res) {
         const topic = await Topic.create(req.body);
         return res.status(201).json(topic);
       } catch (error) {
-        return res.status(500).json({ message: 'Failed to create blog topic', error: error.message });
+        if (error.meta?.code === "23514") return res.status(400).json({ message: "Choose a parent that keeps the category tree within three levels and creates no cycle." });
+        return res.status(500).json({ message: "Unable to save category" });
       }
     } else {
       return res.status(405).json({ message: 'Method Not Allowed' });
